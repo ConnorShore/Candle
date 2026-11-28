@@ -138,6 +138,8 @@ namespace {
 		test.Frame.FrameData = test.Frame.FrameArena.Push(std::as_bytes(std::span(&frameData, 1)));
 
 		test.SceneRenderer.Render(packet, test.Frame, target.Image);
+		test.Frame.FrameArena.Flush();
+
 		SubmitAndWait(test.Device, test.Frame.CommandBuffer);
 
 		const glm::uvec2 extent = target.Image.GetDesc().Extent;

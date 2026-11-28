@@ -5,7 +5,7 @@
 #include <cstring>
 #endif
 
-#if CDL_PROFILE_ENABLED
+#ifdef CDL_PROFILE_ENABLED
 	constexpr tracy::Color::ColorType kWaitColor = tracy::Color::ColorType::Red;
 	constexpr uint8_t kAllocStackDepth = 16;
 
