@@ -27,6 +27,8 @@ project "Candle-Test"
       "%{wks.location}/Candle/vendor/VMA/VMA/include",
       "%{wks.location}/Candle/vendor/stb/stb",
       "%{wks.location}/Candle/vendor/ktx/ktx/include",
+      "%{wks.location}/Candle/vendor/rapidyaml/rapidyaml/src",
+      "%{wks.location}/Candle/vendor/rapidyaml/rapidyaml/ext/c4core.src",
       "$(VULKAN_SDK)/Include",
    }
 

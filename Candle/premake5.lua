@@ -22,6 +22,8 @@
       "vendor/VMA/VMA/include",
       "vendor/stb/stb",
       "vendor/ktx/ktx/include",
+      "vendor/rapidyaml/rapidyaml/src",
+      "vendor/rapidyaml/rapidyaml/ext/c4core.src",
       "$(VULKAN_SDK)/Include",
       "$(VULKAN_SDK)/Source/SPIRV-Reflect",
    }
@@ -42,6 +44,7 @@
       "VMA",
       "stb",
       "ktx",
+      "rapidyaml",
    }
 
    defines

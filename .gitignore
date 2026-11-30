@@ -68,6 +68,7 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+assetCache/
 
 # Visual Studio project and solution files
 # (premake-generated; regenerate with scripts/Windows/GenerateProject.bat)

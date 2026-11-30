@@ -26,6 +26,8 @@
       "%{wks.location}/Candle/vendor/imgui/imgui",
       "%{wks.location}/Candle/vendor/imgui/imgui/backends",
       "%{wks.location}/Candle/vendor/tracy/tracy/public",
+      "%{wks.location}/Candle/vendor/rapidyaml/rapidyaml/src",
+      "%{wks.location}/Candle/vendor/rapidyaml/rapidyaml/ext/c4core.src",
    }
 
    links 

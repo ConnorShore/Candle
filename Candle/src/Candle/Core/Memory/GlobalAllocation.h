@@ -2,7 +2,7 @@
 
 #include <cstddef>
 
-// Self-contained so the vendor projects (stb, VMA) can route their allocations here without the engine's pch.
+// Self-contained so the vendor projects (stb, VMA, rapidyaml) can route their allocations here without the engine's pch.
 namespace Candle::Memory {
 
 	// Where global new/delete and the third-party allocator hooks end up, so the profiler sees all of it.
@@ -15,5 +15,10 @@ namespace Candle::Memory {
 
 	void* AllocateAligned(size_t size, size_t alignment);	// alignment must be a power of two
 	void FreeAligned(void* ptr);
+
+	// Defined in vendor/rapidyaml, which owns the ryml includes.
+	// Threading: main thread, before any ryml tree or parser exists; ryml's callbacks are unlocked globals, and each tree
+	//   and parser keeps a copy of the ones set when it was created.
+	void InstallYamlAllocator();
 
 }

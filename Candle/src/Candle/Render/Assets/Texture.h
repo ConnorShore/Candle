@@ -1,6 +1,7 @@
 #pragma once
 
-#include "Candle/Render/Assets/TextureData.h"
+#include "TextureData.h"
+#include "TextureProperties.h"
 #include "Candle/Asset/Asset.h"
 #include "Candle/Render/Resources/GPUHandles.h"
 
@@ -12,21 +13,21 @@ namespace Candle {
 	class Texture : public Asset
 	{
 	public:
-		// For AssetManager::LoadAsset<Texture>; the TextureHandler fills in the data on load
-		Texture(const std::string& name, const std::filesystem::path& filePath)
-			: Asset(name, filePath), m_TextureData{} {}
-		Texture(const std::string& name, const std::filesystem::path& filePath, TextureData&& textureData)
-			: Asset(name, filePath), m_TextureData(std::move(textureData)) {}
+		Texture() = default;
+		virtual ~Texture() = default;
+
+		inline static constexpr AssetType kType = AssetType::Texture;
+		using Properties = TextureProperties;
+
+		inline AssetType GetType() const override { return kType; }
 
 		inline const TextureData& GetTextureData() const { return m_TextureData; }
 		inline const GPUTextureHandle& GetGPUHandle() const { return m_GPUHandle; }
 
-		inline static constexpr AssetType kType = AssetType::Texture;
-		inline AssetType GetType() const override { return kType; }
-
 	private:
 		friend class TextureHandler;
 
+		// TODO: See if these are still relevant after refactor
 		TextureData m_TextureData;
 		GPUTextureHandle m_GPUHandle;
 	};

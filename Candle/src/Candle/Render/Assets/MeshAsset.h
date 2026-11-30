@@ -12,7 +12,8 @@ namespace Candle {
 	public:
 		// Built in code, so it has no file path
 		MeshAsset(const std::string& name, MeshData&& meshData)
-			: Asset(name, {}), m_MeshData(std::move(meshData)) {}
+			: m_MeshData(std::move(meshData)) { }
+			//: Asset(name, {}), m_MeshData(std::move(meshData)) {}
 
 		// Kept after upload, since it is the only source a reload can upload from until meshes load from files
 		inline const MeshData& GetMeshData() const { return m_MeshData; }

@@ -13,8 +13,17 @@ workspace "Candle"
    -- Built in Lua rather than with %{wks.location}, which premake rewrites relative to each project.
    defines { 'CDL_ENGINE_ASSET_DIR="' .. path.join(_MAIN_SCRIPT_DIR, "Candle/res") .. '"' }
 
+   -- Workspace-wide: rapidyaml marks functions noexcept only when its asserts are off, and noexcept is part of a function's
+   -- type, so the lib and every TU including ryml must agree. The exceptions define changes what ryml's error.hpp declares,
+   -- and makes a malformed file throw ryml::ExceptionParse instead of aborting.
+   defines { "RYML_DEFAULT_CALLBACK_USES_EXCEPTIONS" }
+
+   -- C4_USE_ASSERT follows CDL_ENABLE_ASSERTS; left alone it would follow NDEBUG, which only the vendor libs define.
    filter "configurations:not Dist"
-      defines { "CDL_ENABLE_ASSERTS" }
+      defines { "CDL_ENABLE_ASSERTS", "C4_USE_ASSERT=1" }
+
+   filter "configurations:Dist"
+      defines { "C4_USE_ASSERT=0" }
 
    -- Workspace-wide so every TU including Tracy.hpp agrees; a mismatch is silent ODR breakage.
    -- No TRACY_ON_DEMAND: it drops everything before the viewer connects, which hides startup.
@@ -32,6 +41,7 @@ group "Vendors"
    include "Candle/vendor/VMA"
    include "Candle/vendor/stb"
    include "Candle/vendor/ktx"
+   include "Candle/vendor/rapidyaml"
 group ""
 
 include "Candle"

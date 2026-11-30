@@ -62,31 +62,33 @@ namespace Candle {
 			}
 		};
 
-		SharedPtr<MeshAsset> meshAsset = SharedPtr<MeshAsset>::Create("TestMesh", std::move(testMeshData));
-		uint64_t meshId = context.AssetManager.LoadAsset(meshAsset);
+		context.AssetManager.Import(GetSpecification().EngineAssetDir / "textures/box.jpg", GetSpecification().EngineAssetDir / "assetCache");
 
-		TextureData data{
-			.Sampler{ SamplerType::LinearWrap }
-		};
-		SharedPtr<Texture> textureAsset = SharedPtr<Texture>::Create("TestTexture", GetSpecification().EngineAssetDir / "textures/box.jpg", std::move(data));
-		uint64_t textureId = context.AssetManager.LoadAsset(textureAsset);
+		//SharedPtr<MeshAsset> meshAsset = SharedPtr<MeshAsset>::Create("TestMesh", std::move(testMeshData));
+		//uint64_t meshId = context.AssetManager.LoadAsset(meshAsset);
+
+		//TextureData data{
+		//	.Sampler{ SamplerType::LinearWrap }
+		//};
+		//SharedPtr<Texture> textureAsset = SharedPtr<Texture>::Create("TestTexture", GetSpecification().EngineAssetDir / "textures/box.jpg", std::move(data));
+		//uint64_t textureId = context.AssetManager.LoadAsset(textureAsset);
 
 		const glm::vec3 texturedCubePosition{ 0.0f, 0.0f, 0.0f };
 		const glm::vec3 magentaCubePosition{ -0.8f, -1.4f, -2.1f };
 
 		// Textured cube
 		std::vector<Entity> entities;
-		entities.push_back({
-			.MeshID = meshId,
-			.TextureID = textureId,
-			.Transform = glm::translate(glm::mat4(1.0f), texturedCubePosition)
-			});
-		// Magenta cube
-		entities.push_back({
-			.MeshID = meshId,
-			.TextureID = 0,	// No texture, fallback to error texture
-			.Transform = glm::scale(glm::translate(glm::mat4(1.0f), magentaCubePosition), glm::vec3(1.5f))
-			});
+		//entities.push_back({
+		//	.MeshID = meshId,
+		//	.TextureID = textureId,
+		//	.Transform = glm::translate(glm::mat4(1.0f), texturedCubePosition)
+		//	});
+		//// Magenta cube
+		//entities.push_back({
+		//	.MeshID = meshId,
+		//	.TextureID = 0,	// No texture, fallback to error texture
+		//	.Transform = glm::scale(glm::translate(glm::mat4(1.0f), magentaCubePosition), glm::vec3(1.5f))
+		//	});
 
 		// Set up the world with the entities
 		context.ActiveWorld.Entities = entities;

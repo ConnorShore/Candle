@@ -9,31 +9,34 @@ namespace Candle {
 
 	enum class AssetType
 	{
-		Mesh,
 		Texture,
 		Material,
+		Mesh,
 		Model,
 		Shader
 	};
+
+	constexpr std::string_view AssetTypeToExt(AssetType type)
+	{
+		switch (type)
+		{
+		case AssetType::Texture: return ".ctex";
+		case AssetType::Material: return ".cmat";
+		case AssetType::Mesh: return ".cmesh";
+		case AssetType::Model: return ".cmodel";
+		case AssetType::Shader: return ".cshader";
+		default:
+			CDL_CORE_ASSERT(false, "Unknown asset type");
+			return ".casset";
+		}
+	}
+
 	// Placeholder for now
-	class Asset : public SharedResource
+	class Asset
 	{
 	public:
-		Asset(const std::string& name, const std::filesystem::path& filePath)
-			: m_Name(name), m_FilePath(filePath) { }
 		virtual ~Asset() = default;
-
 		virtual AssetType GetType() const = 0;
-
-		inline const std::string& GetName() const { return m_Name; }
-		inline const std::filesystem::path& GetFilePath() const { return m_FilePath; }
-
-	protected:
-		std::string m_Name;
-		std::filesystem::path m_FilePath;
-
-	private:
-
 	};
 
 	template<typename T>

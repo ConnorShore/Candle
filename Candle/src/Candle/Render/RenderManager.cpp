@@ -17,6 +17,7 @@
 
 #include "Candle/Render/Assets/MeshAssetHandler.h"
 #include "Candle/Render/Assets/TextureHandler.h"
+#include "Candle/Render/Assets/StbImporter.h"
 #include "Candle/Render/ShaderInterop/FrameData.h"
 
 namespace Candle {
@@ -119,8 +120,9 @@ namespace Candle {
 
 	void RenderManager::RegisterAssetHandlers(AssetManager& assetManager)
 	{
-		assetManager.RegisterAssetHandler(ScopedPtr<MeshAssetHandler>::Create(m_GeometryPool));
-		assetManager.RegisterAssetHandler(ScopedPtr<TextureHandler>::Create(m_TexturePool));
+		//assetManager.RegisterAssetHandler(ScopedPtr<MeshAssetHandler>::Create(m_GeometryPool));
+		//assetManager.RegisterAssetHandler(ScopedPtr<TextureHandler>::Create(m_TexturePool));
+		assetManager.RegisterImporter(ScopedPtr<StbImporter>::Create());
 	}
 
 	FramePacket& RenderManager::BeginFramePacket()

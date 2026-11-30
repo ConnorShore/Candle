@@ -15,6 +15,7 @@ namespace Candle {
 		explicit ScopedPtr(T* ptr) : m_Ptr(ptr) {}
 
 		ScopedPtr(ScopedPtr&& other) noexcept : m_Ptr(other.Release()) {}
+		ScopedPtr(std::nullptr_t) {}
 
 		template<typename U> requires std::is_convertible_v<U*, T*>
 		ScopedPtr(ScopedPtr<U>&& other) noexcept : m_Ptr(other.Release())

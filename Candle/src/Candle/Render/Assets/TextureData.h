@@ -7,9 +7,19 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <string_view>
 
 namespace Candle {
 
+	enum class TextureUsage
+	{
+		Color,
+		NormalMap,
+		SpecularMap,
+		RoughnessMap,
+		MetallicMap,
+		RoughnessMetallicMap
+	};
 
 	enum class TextureColorSpace : uint8_t
 	{
@@ -48,9 +58,26 @@ namespace Candle {
 		return 0;
 	}
 
+	inline TextureUsage GetTextureUsageFromFileName(std::string_view fileName)
+	{
+		if (fileName.find("normal") != std::string_view::npos || fileName.find("_n") != std::string_view::npos)
+			return TextureUsage::NormalMap;
+		else if (fileName.find("specular") != std::string_view::npos || fileName.find("_s") != std::string_view::npos)
+			return TextureUsage::SpecularMap;
+		else if (fileName.find("roughness") != std::string_view::npos || fileName.find("_r") != std::string_view::npos)
+			return TextureUsage::RoughnessMap;
+		else if (fileName.find("metallic") != std::string_view::npos || fileName.find("_m") != std::string_view::npos)
+			return TextureUsage::MetallicMap;
+		else if (fileName.find("roughness_metallic") != std::string_view::npos || fileName.find("_rm") != std::string_view::npos)
+			return TextureUsage::RoughnessMetallicMap;
+
+		return TextureUsage::Color;
+	}
+
 	struct TextureData
 	{
 		SamplerType Sampler;
+		TextureUsage Usage;
 		TextureColorSpace ColorSpace;
 		TextureFormat Format;
 		glm::uvec2 Extent;
