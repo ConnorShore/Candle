@@ -17,6 +17,7 @@ namespace Candle {
 	struct LoadedAsset
 	{
 		AssetID ID;
+		AssetType Type;
 
 		virtual ~LoadedAsset() = default;
 	};
@@ -44,7 +45,7 @@ namespace Candle {
 		virtual std::expected<ScopedPtr<LoadedAsset>, AssetLoadError> Load(AssetID id, std::span<const std::byte> cookedBytes) = 0;
 
 		// Threading: main thread; creates the pool slots and the runtime object
-		virtual std::expected<ScopedPtr<Asset>, AssetLoadError> Create(AssetID id, LoadedAsset& loaded, AssetProperties* properties, std::string_view debugName) = 0;
+		virtual std::expected<ScopedPtr<Asset>, AssetLoadError> Create(LoadedAsset* loaded, AssetProperties* properties, std::string_view debugName) = 0;
 
 		// Threading: main thread; releases what Create created
 		virtual void Unload(Asset& asset) = 0;

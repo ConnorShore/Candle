@@ -7,6 +7,7 @@
 #include "IAssetLoader.h"
 #include "ImportError.h"
 
+#include "Candle/Core/Job/JobSystem.h"
 #include "Candle/Core/Memory/ScopedPtr.h"
 
 #include <string>
@@ -14,6 +15,8 @@
 #include <filesystem>
 #include <unordered_map>
 #include <vector>
+#include <cstdint>
+#include <cstddef>
 
 namespace Candle {
 
@@ -22,6 +25,7 @@ namespace Candle {
 	struct AssetManagerSpecification
 	{
 		std::filesystem::path AssetDirectory;
+		Candle::JobSystem& JobSystem;
 	};
 
 	class AssetManager
@@ -53,6 +57,7 @@ namespace Candle {
 
 	private:
 		AssetManagerSpecification m_Specification;
+		JobSystem& m_JobSystem;
 
 		ScopedPtr<AssetRegistry> m_Registry;
 

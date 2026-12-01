@@ -25,7 +25,7 @@ namespace Candle {
 		virtual ~TextureLoader() = default;
 
 		virtual std::expected<ScopedPtr<LoadedAsset>, AssetLoadError> Load(AssetID id, std::span<const std::byte> cookedBytes) override;
-		virtual std::expected<ScopedPtr<Asset>, AssetLoadError> Create(AssetID id, LoadedAsset& loaded, AssetProperties* properties, std::string_view debugName) override;
+		virtual std::expected<ScopedPtr<Asset>, AssetLoadError> Create(LoadedAsset* loaded, AssetProperties* properties, std::string_view debugName) override;
 		virtual void Unload(Asset& asset) override;
 
 		inline virtual AssetType GetAssetType() const override { return AssetType::Texture; }

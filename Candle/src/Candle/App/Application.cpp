@@ -68,7 +68,7 @@ namespace Candle {
 		, m_DebugUIManager(m_Specification.Headless ? ScopedPtr<DebugUIManager>() : ScopedPtr<DebugUIManager>::Create(m_ConsoleManager, *m_LoggerScope.MainThreadSink,
 			m_RenderManager->GetTexturePool(), m_RenderManager->GetFrameGraphCapture()))
 		, m_RenderContext(m_RenderManager.Get(), m_Specification.RenderSpec.RenderToSwapChain, { m_Specification.WindowSpec.Width, m_Specification.WindowSpec.Height })
-		, m_AssetManager({ m_Specification.EngineAssetDir })
+		, m_AssetManager({ m_Specification.EngineAssetDir, m_JobSystem })
 	{
 		CDL_CORE_INFO(LogChannel::Application, "Application created: {}", m_Specification.AppInfo.Name);
 		Platform::SetCurrentThreadName("Candle-MainThread");
@@ -76,6 +76,8 @@ namespace Candle {
 		// Register asset handlers for various subsystems
 		if (m_RenderManager)
 			m_RenderManager->RegisterAssetHandlers(m_AssetManager);
+
+		m_JobSystem.Start();
 	}
 
 	Application::~Application()
@@ -175,6 +177,9 @@ namespace Candle {
 		// Wait for the render thread to finish before exiting
 		if (m_RenderManager)
 			m_RenderManager->JoinRenderThread();
+
+		// Stop the job system before shutting down the application
+		m_JobSystem.Stop();
 
 		// Call the application shutdown callback
 		OnShutdown();

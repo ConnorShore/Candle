@@ -75,6 +75,7 @@ namespace Candle {
 
 		auto texAssetData = ScopedPtr<TextureLoadedAsset>::Create();
 		texAssetData->ID = id;
+		texAssetData->Type = AssetType::Texture;
 		texAssetData->Extent = glm::uvec2(rawTexture->baseWidth, rawTexture->baseHeight);
 		texAssetData->Format = GetTextureFormat(rawTexture);
 		texAssetData->ColorSpace = GetTextureColorSpace(rawTexture);
@@ -85,25 +86,27 @@ namespace Candle {
 		return texAssetData;
 	}
 
-	std::expected<ScopedPtr<Asset>, AssetLoadError> TextureLoader::Create(AssetID id, LoadedAsset& loaded, AssetProperties* properties, std::string_view debugName)
+	std::expected<ScopedPtr<Asset>, AssetLoadError> TextureLoader::Create(LoadedAsset* loaded, AssetProperties* properties, std::string_view debugName)
 	{
 		TextureProperties* textureProperties = dynamic_cast<TextureProperties*>(properties);
 		if (!textureProperties)
-			return std::unexpected(AssetLoadError{ AssetLoadErrorCode::InvalidProperties, std::format("Failed to create texture '{}': invalid properties", id) });
+			return std::unexpected(AssetLoadError{ AssetLoadErrorCode::InvalidProperties, std::format("Failed to create texture '{}': invalid properties", loaded->ID) });
+
+		TextureLoadedAsset* textureLoadedAsset = dynamic_cast<TextureLoadedAsset*>(loaded);
 
 		TextureData texData{
 			.Sampler = SamplerType::LinearWrap,	// TODO: Figure out where to set this (should it come from TextureProperties?)
 			.Usage = textureProperties->Usage,
-			.ColorSpace = static_cast<TextureLoadedAsset&>(loaded).ColorSpace,
-			.Format = static_cast<TextureLoadedAsset&>(loaded).Format,
-			.Extent = static_cast<TextureLoadedAsset&>(loaded).Extent
+			.ColorSpace = textureLoadedAsset->ColorSpace,
+			.Format = textureLoadedAsset->Format,
+			.Extent = textureLoadedAsset->Extent
 		};
 
 		TextureCreateSpec spec{
-			.Data = static_cast<TextureLoadedAsset&>(loaded).Data,
-			.Extent = static_cast<TextureLoadedAsset&>(loaded).Extent,
-			.Format = static_cast<TextureLoadedAsset&>(loaded).Format,
-			.ColorSpace = static_cast<TextureLoadedAsset&>(loaded).ColorSpace,
+			.Data = textureLoadedAsset->Data,
+			.Extent = textureLoadedAsset->Extent,
+			.Format = textureLoadedAsset->Format,
+			.ColorSpace = textureLoadedAsset->ColorSpace,
 			.DebugName = std::string(debugName)
 		};
 

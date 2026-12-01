@@ -18,10 +18,90 @@ namespace Candle {
 			return std::string(subPath.substr(subPath.find_last_of('/') + 1));
 		}
 
+		struct ImportJobResult
+		{
+			AssetID Id;
+			std::string Name;
+			std::expected<ScopedPtr<LoadedAsset>, ImportError> Loaded;
+		};
+
+		struct ImportJobData
+		{
+			std::span<const ImportedAssetDesc> Descs;
+			std::span<IAssetLoader* const> Loaders;
+			std::span<ImportJobResult> Results;
+			IAssetImporter* Importer;
+			const SourceFile& SourceFileData;
+			const std::filesystem::path& DestFolder;
+		};
+
+		// Threading: job worker; each index writes only its own Results slot, which the main thread reads after WaitForJob
+		void ImportAssetJobFunc(uintptr_t data, uint32_t index)
+		{
+			ImportJobData* jobData = reinterpret_cast<ImportJobData*>(data);
+			const ImportedAssetDesc& assetDesc = jobData->Descs[index];
+			const SourceFile& sourceFileData = jobData->SourceFileData;
+
+			IAssetLoader* loader = jobData->Loaders[index];
+			IAssetImporter* importer = jobData->Importer;
+
+			ImportJobResult& result = jobData->Results[index];
+			result.Id = GUIDGenerator::Generate();
+			result.Name = GetAssetName(sourceFileData.Path, assetDesc.SubPath);
+
+			// Write the asset file to the destination folder
+			const std::filesystem::path assetFilePath = jobData->DestFolder / ToAssetFileName(result.Name, assetDesc.Type);
+			AssetHeader header{
+				.ID{ result.Id },
+				.Type{ assetDesc.Type },
+				.Version{ importer->GetVersion() }
+			};
+			AssetSource assetSource{
+				.Path{ sourceFileData.Path },
+				.SubPath{ assetDesc.SubPath },
+				.Hash{ 0 }	// TODO NOW: Calculate hash of source file for change detection
+			};
+			AssetFile assetFile{
+				.Header{ header },
+				.Source{ assetSource },
+				.Properties{ assetDesc.DefaultProperties.Get() }
+			};
+			auto writeResult = AssetSerializer::Serialize(assetFilePath, assetFile);
+			if (!writeResult)
+			{
+				result.Loaded = std::unexpected(ImportError{ ImportErrorCode::InvalidDestinationPath, std::format("Failed to write asset file '{}'", assetFilePath.string()) });
+				return;
+			}
+
+			// Cook the asset data and write it to a separate file in the destination folder
+			auto cookedBytes = importer->Cook(sourceFileData, assetDesc.SubPath, *assetDesc.DefaultProperties);
+			if (!cookedBytes)
+			{
+				result.Loaded = std::unexpected(cookedBytes.error());
+				return;
+			}
+
+			auto cookedDataPath = std::format("{}/{}.bin", jobData->DestFolder.string(), result.Id);
+			auto writeCookedResult = Platform::WriteFile(cookedDataPath, *cookedBytes);
+			if (!writeCookedResult)
+			{
+				result.Loaded = std::unexpected(ImportError{ ImportErrorCode::InvalidDestinationPath, std::format("Failed to write cooked data for asset of type {} from source file '{}' to '{}'", static_cast<int>(assetDesc.Type), sourceFileData.Path.string(), cookedDataPath) });
+				return;
+			}
+
+			auto loadedAsset = loader->Load(result.Id, *cookedBytes);
+			if (!loadedAsset)
+			{
+				result.Loaded = std::unexpected(ImportError{ ImportErrorCode::ImportFailed, std::format("Failed to load asset of type {} from source file '{}' after import", static_cast<int>(assetDesc.Type), sourceFileData.Path.string()) });
+				return;
+			}
+
+			result.Loaded = std::move(*loadedAsset);
+		}
 	}
 
 	AssetManager::AssetManager(const AssetManagerSpecification& spec)
-		: m_Specification(spec), m_Registry(ScopedPtr<AssetRegistry>::Create())
+		: m_Specification(spec), m_JobSystem(spec.JobSystem), m_Registry(ScopedPtr<AssetRegistry>::Create())
 	{
 		m_Registry->Scan(m_Specification.AssetDirectory);
 	}
@@ -43,78 +123,69 @@ namespace Candle {
 		if (!discoveredAssets)
 			return std::unexpected(discoveredAssets.error());
 
-		// TODO NOW: Split up portions into methods
-		std::vector<AssetID> importedAssetIDs;
-		importedAssetIDs.reserve(discoveredAssets->size());
+		size_t numAssets = discoveredAssets->size();
+
+		// Find the appropriate loader for each discovered asset type
+		std::vector<IAssetLoader*> loaders;
+		loaders.reserve(numAssets);
 		for (const auto& assetDesc : *discoveredAssets)
 		{
-			AssetID id = GUIDGenerator::Generate();
-
 			IAssetLoader* loader = FindLoader(assetDesc.Type);
 			if (!loader)
 				return std::unexpected(ImportError{ ImportErrorCode::NoLoaderFound, std::format("No loader found for source file '{}'", source.string()) });
 
-			// Write the asset file to the destination folder
-			const std::string name = GetAssetName(source, assetDesc.SubPath);
-			const std::filesystem::path assetFilePath = destFolder / ToAssetFileName(name, assetDesc.Type);
-			AssetHeader header{ 
-				.ID{ id },
-				.Type{ assetDesc.Type }, 
-				.Version{ importer->GetVersion() }
-			};
-			AssetSource assetSource{
-				.Path{ source },
-				.SubPath{ assetDesc.SubPath },
-				.Hash{ 0 }	// TODO NOW: Calculate hash of source file for change detection
-			};
-			AssetFile assetFile{
-				.Header{ header },
-				.Source{ assetSource },
-				.Properties{ assetDesc.DefaultProperties.Get() }
-			};
-			auto writeResult = AssetSerializer::Serialize(assetFilePath, assetFile);
-			if (!writeResult)
-				return std::unexpected(ImportError{ ImportErrorCode::InvalidDestinationPath, std::format("Failed to write asset file '{}'", assetFilePath.string()) });
-			
-			// Cook the asset data and write it to a separate file in the destination folder
-			auto cookedBytes = importer->Cook(sourceFileData, assetDesc.SubPath, *assetDesc.DefaultProperties);
-			if (!cookedBytes)
-				return std::unexpected(cookedBytes.error());
+			loaders.push_back(loader);
+		}
 
-			auto cookedDataPath = std::format("{}/{}.bin", destFolder.string(), id);
-			auto writeCookedResult = Platform::WriteFile(cookedDataPath, *cookedBytes);
-			if (!writeCookedResult)
-				return std::unexpected(ImportError{ ImportErrorCode::InvalidDestinationPath, std::format("Failed to write cooked data for asset of type {} from source file '{}' to '{}'", static_cast<int>(assetDesc.Type), source.string(), cookedDataPath) });
+		// Prepare job data and results
+		std::vector<ImportJobResult> results(numAssets);
+		ImportJobData jobData{
+			.Descs = *discoveredAssets,
+			.Loaders = loaders,
+			.Results = results,
+			.Importer = importer,
+			.SourceFileData = sourceFileData,
+			.DestFolder = destFolder
+		};
+		JobSpec spec{
+			.EntryFunc = &ImportAssetJobFunc,
+			.FuncData = reinterpret_cast<uintptr_t>(&jobData),
+			.Name = ("Import Assets [" + std::to_string(numAssets) + "]").c_str()
+		};
+		m_JobSystem.WaitForJob(m_JobSystem.KickJobs(static_cast<uint32_t>(numAssets), spec));
 
-			// Add the asset to the registry
+		// TODO: In future handle multiple errors and return them all, but for now just return the first one
+		for (const ImportJobResult& result : results)
+		{
+			if (!result.Loaded)
+				return std::unexpected(result.Loaded.error());
+		}
+
+		std::vector<AssetID> importedAssetIDs;
+		importedAssetIDs.reserve(numAssets);
+		for (size_t i = 0; i < numAssets; ++i)
+		{
+			const ImportedAssetDesc& assetDesc = (*discoveredAssets)[i];
+			const ImportJobResult& result = results[i];
+
+			// Load the asset into memory and queue any gpu uploads if necessary
+			auto createdAsset = loaders[i]->Create(result.Loaded->Get(), assetDesc.DefaultProperties.Get(), result.Name);
+			if (!createdAsset)
+				return std::unexpected(ImportError{ ImportErrorCode::AssetCreationFailed, std::format("Failed to create asset of type {} from source file '{}' after import", static_cast<int>(assetDesc.Type), source.string()) });
+
+			// Register asset in registry
 			AssetRegistryEntry entry{
-				.ID{ id },
+				.ID{ result.Id },
 				.Type{ assetDesc.Type },
-				.Name{ name },
-				.AssetPath{ std::filesystem::path(assetFilePath).make_preferred() },
+				.Name{ result.Name },
+				.AssetPath{ std::filesystem::path(destFolder / ToAssetFileName(result.Name, assetDesc.Type)).make_preferred() },
 				.SourcePath{ std::filesystem::path(source).make_preferred() },
 				.SubPath{ assetDesc.SubPath },
 				.Flags{ AssetEntryFlags::Transient }
 			};
 			m_Registry->AddEntry(std::move(entry));
 
-			// TODO NOW: Call IAssetLoader to load the asset into memory and add its handle to the asset manager's loaded assets map and add it to return vector
-			//  Maybe we don't load here but require an explicit Load call after import? Maybe we do want to load here though TBD
-			{
-				// This portion would happen in a worker
-				auto loadedAsset = loader->Load(id, std::span(*cookedBytes));
-				if (!loadedAsset)
-					return std::unexpected(ImportError{ ImportErrorCode::ImportFailed, std::format("Failed to load asset of type {} from source file '{}' after import", static_cast<int>(assetDesc.Type), source.string()) });
-
-				// This part would happen outside the worker
-				auto createdAsset = loader->Create(id, *loadedAsset->Get(), assetDesc.DefaultProperties.Get(), name);
-				if (!createdAsset)
-					return std::unexpected(ImportError{ ImportErrorCode::AssetCreationFailed, std::format("Failed to create asset of type {} from source file '{}' after import", static_cast<int>(assetDesc.Type), source.string()) });
-
-				m_LoadedAssets.push_back(std::move(*createdAsset));
-			}
-
-			importedAssetIDs.push_back(id);
+			importedAssetIDs.push_back(result.Id);
 		}
 
 		return importedAssetIDs;
