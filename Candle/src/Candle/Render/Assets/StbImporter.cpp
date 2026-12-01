@@ -21,7 +21,7 @@ namespace Candle {
 		std::vector<ImportedAssetDesc> descs;
 		descs.push_back(ImportedAssetDesc{
 			.Type = AssetType::Texture,
-			.SubPath = source.Path.filename().string(),
+			.SubPath = "",	// The subpath is empty because the source file itself is the asset
 			.DefaultProperties = std::move(defaultProperties)
 		});
 		return descs;

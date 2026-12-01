@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Serializer.h"
 #include "AssetFile.h"
 
 #include <expected>
@@ -8,11 +9,11 @@
 
 namespace Candle {
 
-	class AssetSerializer
+	class AssetSerializer : public Serializer<AssetSerializer, AssetFile>
 	{
 	public:
-		static std::expected<void, std::string> WriteAssetFile(const std::filesystem::path& path, const AssetFile& assetFile);
-		static std::optional<AssetFile> ReadAssetFile(const std::filesystem::path& path);
+		static void Write(ryml::NodeRef root, const AssetFile& assetFile);
+		static void Read(ryml::ConstNodeRef root, AssetFile& assetFile);
 	};
 
 }

@@ -1,6 +1,7 @@
 #include "cdlpch.h"
 #include "AssetManager.h"
 #include "AssetSerializer.h"
+#include "AssetRegistry.h"
 
 #include "Candle/Platform/Platform.h"
 #include "Candle/Utils/GUIDGenerator.h"
@@ -9,7 +10,13 @@ namespace Candle {
 
 	namespace {
 
+		constexpr std::string_view kAssetRegistryFileName = "asset_registry.yaml";
 		constexpr std::string_view kAssetFileExtension = ".casset";
+
+		std::string GetTrueFileName(const std::filesystem::path& sourcePath, const std::string& subPath)
+		{
+			return subPath.empty() ? sourcePath.filename().string() : std::filesystem::path(subPath).filename().string();
+		}
 
 		std::string ToAssetFileName(AssetType type, std::string_view subPath)
 		{
@@ -22,6 +29,19 @@ namespace Candle {
 			return (destFolder / ToAssetFileName(type, subPath)).string();
 		}
 
+	}
+
+	AssetManager::AssetManager(const AssetManagerSpecification& spec)
+		: m_Specification(spec), m_Registry(ScopedPtr<AssetRegistry>::Create())
+	{
+		auto registryFilePath = m_Specification.AssetDirectory / kAssetRegistryFileName;
+		if (Platform::FileExists(registryFilePath))
+			m_Registry->LoadRegistry(registryFilePath);
+	}
+
+	AssetManager::~AssetManager()
+	{
+		m_Registry->WriteRegistry(m_Specification.AssetDirectory / kAssetRegistryFileName);
 	}
 
 	std::expected<std::vector<AssetID>, ImportError> AssetManager::Import(const std::filesystem::path& source, const std::filesystem::path& destFolder)
@@ -47,7 +67,7 @@ namespace Candle {
 			AssetID id = GUIDGenerator::Generate();
 
 			// Write the asset file to the destination folder
-			std::string assetFilePath = ToAssetFilePath(destFolder, assetDesc.Type, assetDesc.SubPath);
+			std::string assetFilePath = ToAssetFilePath(destFolder, assetDesc.Type, GetTrueFileName(source, assetDesc.SubPath));
 			AssetHeader header{ 
 				.ID{ id },
 				.Type{ assetDesc.Type }, 
@@ -63,7 +83,7 @@ namespace Candle {
 				.Source{ assetSource },
 				.Properties{ assetDesc.DefaultProperties.Get() }
 			};
-			auto writeResult = AssetSerializer::WriteAssetFile(assetFilePath, assetFile);
+			auto writeResult = AssetSerializer::Serialize(assetFilePath, assetFile);
 			if (!writeResult)
 				return std::unexpected(ImportError{ ImportErrorCode::InvalidDestinationPath, std::format("Failed to write asset file '{}'", assetFilePath) });
 
@@ -78,6 +98,16 @@ namespace Candle {
 				return std::unexpected(ImportError{ ImportErrorCode::InvalidDestinationPath, std::format("Failed to write cooked data for asset of type {} from source file '{}' to '{}'", static_cast<int>(assetDesc.Type), source.string(), cookedDataPath) });
 
 			// TODO NOW: Add the asset to the registry
+			AssetRegistryEntry entry{
+				.ID{ id },
+				.Type{ assetDesc.Type },
+				.Name{ GetTrueFileName(source, assetDesc.SubPath) },
+				.AssetPath{ std::filesystem::path(assetFilePath).make_preferred().string()},
+				.SourcePath{ std::filesystem::path(source).make_preferred().string() },
+				.SubPath{ assetDesc.SubPath },
+				.Flags{ AssetEntryFlags::Transient }
+			};
+			m_Registry->AddEntry(std::move(entry));
 
 			// TODO NOW: Call IAssetLoader to load the asset into memory and add its handle to the asset manager's loaded assets map and add it to return vector
 

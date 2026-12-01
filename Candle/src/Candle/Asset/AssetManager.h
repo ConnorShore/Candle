@@ -17,9 +17,19 @@
 
 namespace Candle {
 
+	class AssetRegistry;
+
+	struct AssetManagerSpecification
+	{
+		std::filesystem::path AssetDirectory;
+	};
+
 	class AssetManager
 	{
 	public:
+		AssetManager(const AssetManagerSpecification& spec);
+		~AssetManager();
+
 		template<IsAsset T> AssetHandle<T> 
 		Load(AssetHandle<T> handle);					// Acquires; returns at once
 
@@ -42,6 +52,10 @@ namespace Candle {
 		IAssetLoader* FindLoader(AssetType type) const;
 
 	private:
+		AssetManagerSpecification m_Specification;
+
+		ScopedPtr<AssetRegistry> m_Registry;
+
 		std::vector<ScopedPtr<IAssetImporter>> m_AssetImporters;
 		std::vector<ScopedPtr<IAssetLoader>> m_AssetLoaders;
 	};

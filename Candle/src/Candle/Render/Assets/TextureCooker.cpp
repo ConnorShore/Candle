@@ -39,7 +39,7 @@ namespace Candle {
 			}
 		}
 
-		// Write the KTX texture to memory
+		// Write the KTX texture to memory (// TODO: Support writing multiple mip levels and array layers if needed)
 		ktx_size_t ktxSize = 0;
 		ktx_uint8_t* imageData = nullptr;
 		result = ktxTexture_WriteToMemory(ktxTexture(texture), &imageData, &ktxSize);

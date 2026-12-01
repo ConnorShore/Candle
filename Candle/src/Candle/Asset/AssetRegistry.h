@@ -3,6 +3,7 @@
 #include "AssetID.h"
 
 #include <string>
+#include <string_view>
 #include <filesystem>
 #include <unordered_map>
 #include <optional>
@@ -28,6 +29,11 @@ namespace Candle {
 		AssetEntryFlags Flags;
 	};
 
+	struct AssetRegistrySpec
+	{
+		std::unordered_map<AssetID, AssetRegistryEntry> Entries;
+	};
+
 	class AssetRegistry
 	{
 	public:
@@ -39,6 +45,11 @@ namespace Candle {
 		std::optional<AssetRegistryEntry> GetEntry(AssetID id) const;
 
 		inline const std::unordered_map<AssetID, AssetRegistryEntry>& GetEntries() const { return m_Entries; }
+
+	private:
+		// TODO NOW: May need something better / more optimal than these
+		void Initialize(const AssetRegistrySpec& spec);
+		inline AssetRegistrySpec GetSpec() const { return AssetRegistrySpec{ m_Entries }; }
 
 	private:
 		std::unordered_map<AssetID, AssetRegistryEntry> m_Entries;

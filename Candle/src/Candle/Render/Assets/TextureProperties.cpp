@@ -1,26 +1,17 @@
 #include "cdlpch.h"
 #include "TextureProperties.h"
 
+#include "Candle/Utils/SerializerUtils.h"
+
 #include <ryml.hpp>
 
 namespace Candle {
 
-	namespace {
-
-		uint32_t NodeToEnum(ryml::ConstNodeRef node, const char* key)
-		{
-			uint32_t value = 0;
-			node[key] >> value;
-			return value;
-		}
-
-	}
-
 	void TextureProperties::Read(ryml::ConstNodeRef node)
 	{
-		node["Usage"] >> reinterpret_cast<uint32_t&>(Usage);
-		node["ColorSpace"] >> reinterpret_cast<uint32_t&>(ColorSpace);
-		node["GenerateMips"] >> GenerateMips;
+		Usage = static_cast<TextureUsage>(DeserializeFromNode<uint32_t>(node["Usage"]));
+		ColorSpace = static_cast<TextureColorSpace>(DeserializeFromNode<uint32_t>(node["ColorSpace"]));
+		GenerateMips = DeserializeFromNode<bool>(node["GenerateMips"]);
 	}
 
 	void TextureProperties::Write(ryml::NodeRef node) const

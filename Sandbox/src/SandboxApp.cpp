@@ -62,7 +62,12 @@ namespace Candle {
 			}
 		};
 
-		context.AssetManager.Import(GetSpecification().EngineAssetDir / "textures/box.jpg", GetSpecification().EngineAssetDir / "assetCache");
+		auto assetIds = context.AssetManager.Import(GetSpecification().EngineAssetDir / "textures/box.jpg", GetSpecification().EngineAssetDir / "assetCache");
+		if (!assetIds)
+		{
+			CDL_ERROR(LogChannel::Asset, "Failed to import asset: {}", assetIds.error().Message);
+			return;
+		}
 
 		//SharedPtr<MeshAsset> meshAsset = SharedPtr<MeshAsset>::Create("TestMesh", std::move(testMeshData));
 		//uint64_t meshId = context.AssetManager.LoadAsset(meshAsset);
@@ -100,46 +105,47 @@ namespace Candle {
 
 	void SandboxApp::OnUpdate(UpdateContext context)
 	{
+		RequestQuit();	// TEMPORARY, just to test the app lifecycle
 		// Update textured cube transform to spin it
-		Entity& cubeEntity = context.AppContext.ActiveWorld.Entities[0];
-		cubeEntity.Transform = glm::rotate(cubeEntity.Transform, glm::radians(45.0f) * context.DeltaTime.GetSeconds(), glm::normalize(glm::vec3(1.0f, 1.0f, 0.0f)));
+		//Entity& cubeEntity = context.AppContext.ActiveWorld.Entities[0];
+		//cubeEntity.Transform = glm::rotate(cubeEntity.Transform, glm::radians(45.0f) * context.DeltaTime.GetSeconds(), glm::normalize(glm::vec3(1.0f, 1.0f, 0.0f)));
 
 		// Match the camera to the window's shape, or the image stretches
 		// TODO: Fix output size in future, this currently doesn't sync with swapchain extent, so the aspect ratio is wrong for the camera if the window is resized
-		const glm::uvec2 outputSize = context.Render.GetOutputSize();
-		m_CameraPose = UpdateSimpleController(m_CameraController, m_CameraPose, context.Input, context.DeltaTime);
-		context.AppContext.ActiveWorld.RenderView = MakeRenderView(m_CameraPose, m_CameraLens, static_cast<float>(outputSize.x) / outputSize.y);
+		//const glm::uvec2 outputSize = context.Render.GetOutputSize();
+		//m_CameraPose = UpdateSimpleController(m_CameraController, m_CameraPose, context.Input, context.DeltaTime);
+		//context.AppContext.ActiveWorld.RenderView = MakeRenderView(m_CameraPose, m_CameraLens, static_cast<float>(outputSize.x) / outputSize.y);
 
-		static bool drawn = false;
-		if (!drawn)
-		{
-			DebugDraw::Cube(glm::vec3(2.0f, 2.0f, 0.0f), glm::vec3(1.0f), glm::vec4(1.0f, 0.0f, 1.0f, 1.0f), { .Duration{ 3.0f }, .LineWidth{ 3.0f }, .DepthTest{ true } });
-			DebugDraw::Cube(glm::vec3(-2.0f, 2.0f, 0.0f), glm::vec3(1.0f), glm::vec4(1.0f, 0.0f, 1.0f, 1.0f), { .Duration{ 1.5f }, .DepthTest{ true } });
+		//static bool drawn = false;
+		//if (!drawn)
+		//{
+		//	DebugDraw::Cube(glm::vec3(2.0f, 2.0f, 0.0f), glm::vec3(1.0f), glm::vec4(1.0f, 0.0f, 1.0f, 1.0f), { .Duration{ 3.0f }, .LineWidth{ 3.0f }, .DepthTest{ true } });
+		//	DebugDraw::Cube(glm::vec3(-2.0f, 2.0f, 0.0f), glm::vec3(1.0f), glm::vec4(1.0f, 0.0f, 1.0f, 1.0f), { .Duration{ 1.5f }, .DepthTest{ true } });
 
-			DebugDraw::Point(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec4(0.0f, 1.0f, 0.0f, 1.0f), { .Duration{ 5.0f }, .DepthTest{ false } });
-			DebugDraw::Point(glm::vec3(1.0f, 0.0f, 0.0f), glm::vec4(0.0f, 1.0f, 0.0f, 1.0f), { .Duration{ 5.0f }, .DepthTest{ false } });
-			DebugDraw::Line(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(1.0f, 0.0f, 0.0f), glm::vec4(1.0f, 1.0f, 0.0f, 1.0f), { .Duration{ 5.0f }, .DepthTest{ false } });
+		//	DebugDraw::Point(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec4(0.0f, 1.0f, 0.0f, 1.0f), { .Duration{ 5.0f }, .DepthTest{ false } });
+		//	DebugDraw::Point(glm::vec3(1.0f, 0.0f, 0.0f), glm::vec4(0.0f, 1.0f, 0.0f, 1.0f), { .Duration{ 5.0f }, .DepthTest{ false } });
+		//	DebugDraw::Line(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(1.0f, 0.0f, 0.0f), glm::vec4(1.0f, 1.0f, 0.0f, 1.0f), { .Duration{ 5.0f }, .DepthTest{ false } });
 
-			DebugDraw::Circle(glm::vec3(0.0f, -2.0f, 1.0f), glm::vec3(1.0f, 0.0f, 0.0f), 1.5f, glm::vec4(0.0f, 1.0f, 0.0f, 1.0f), { .Duration{ DebugDraw::kUnlimitedDuration }, .DepthTest{ true } });
+		//	DebugDraw::Circle(glm::vec3(0.0f, -2.0f, 1.0f), glm::vec3(1.0f, 0.0f, 0.0f), 1.5f, glm::vec4(0.0f, 1.0f, 0.0f, 1.0f), { .Duration{ DebugDraw::kUnlimitedDuration }, .DepthTest{ true } });
 
-			DebugDraw::Sphere(glm::vec3(0.0f), 10.0f, glm::vec4(0.2f, 0.8f, 0.4f, 1.0f), { .Duration{ 3.5f }, .LineWidth{ 10.0f }, .DepthTest{ true } });
+		//	DebugDraw::Sphere(glm::vec3(0.0f), 10.0f, glm::vec4(0.2f, 0.8f, 0.4f, 1.0f), { .Duration{ 3.5f }, .LineWidth{ 10.0f }, .DepthTest{ true } });
 
-			drawn = true;
-		}
+		//	drawn = true;
+		//}
 
-		// Show the world in a window when it renders to a texture
-		if (!context.Render.IsRenderingToSwapChain())
-		{
-			ImGui::DockSpaceOverViewport();
+		//// Show the world in a window when it renders to a texture
+		//if (!context.Render.IsRenderingToSwapChain())
+		//{
+		//	ImGui::DockSpaceOverViewport();
 
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-			ImGui::Begin("Scene");
-			const ImVec2 size = ImGui::GetContentRegionAvail();
-			context.Render.SetOutputSize({ size.x, size.y });
-			ImGui::Image(context.Render.GetOutputTextureID(), size);
-			ImGui::End();
-			ImGui::PopStyleVar();
-		}
+		//	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+		//	ImGui::Begin("Scene");
+		//	const ImVec2 size = ImGui::GetContentRegionAvail();
+		//	context.Render.SetOutputSize({ size.x, size.y });
+		//	ImGui::Image(context.Render.GetOutputTextureID(), size);
+		//	ImGui::End();
+		//	ImGui::PopStyleVar();
+		//}
 
 		//ImGui::ShowDemoWindow();
 	}

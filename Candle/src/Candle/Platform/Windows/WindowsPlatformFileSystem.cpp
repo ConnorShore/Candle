@@ -101,6 +101,12 @@ namespace Candle {
 		}
 	}
 
+	bool Platform::FileExists(const std::filesystem::path& path)
+	{
+		DWORD attributes = GetFileAttributesW(path.c_str());
+		return (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY));
+	}
+
 	std::expected<std::vector<std::byte>, FileError> Platform::ReadFile(const std::filesystem::path& path)
 	{
 		return ReadWholeFile<std::vector<std::byte>>(path);
