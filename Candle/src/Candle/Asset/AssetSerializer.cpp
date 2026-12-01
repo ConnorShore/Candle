@@ -17,7 +17,7 @@ namespace Candle {
 		void SerializeAssetSource(ryml::NodeRef& node, const AssetSource& source)
 		{
 			node["Path"] << std::filesystem::path(source.Path).make_preferred().string();
-			node["SubPath"] << std::filesystem::path(source.SubPath).make_preferred().string();
+			node["SubPath"] << source.SubPath;
 			node["Hash"] << source.Hash;
 		}
 
@@ -31,7 +31,7 @@ namespace Candle {
 		void DeserializeAssetSource(const ryml::ConstNodeRef& node, AssetSource& source)
 		{
 			source.Path = std::filesystem::path(DeserializeFromNode<std::string>(node["Path"])).make_preferred();
-			source.SubPath = std::filesystem::path(DeserializeFromNode<std::string>(node["SubPath"])).make_preferred().string();
+			source.SubPath = DeserializeFromNode<std::string>(node["SubPath"]);
 			source.Hash = DeserializeFromNode<uint64_t>(node["Hash"]);
 		}
 
@@ -61,7 +61,11 @@ namespace Candle {
 		DeserializeAssetHeader(root["Header"], assetFile.Header);
 		if (root.has_child("Source"))
 			DeserializeAssetSource(root["Source"], assetFile.Source.emplace());
-		assetFile.Properties->Read(root["Properties"]);
+
+		// Deserialize leaves this null, since the concrete type depends on Header.Type; the registry scan only needs the header
+		// and source. TODO: create them from Header.Type once loading reads asset files
+		if (assetFile.Properties)
+			assetFile.Properties->Read(root["Properties"]);
 	}
 
 }

@@ -1,9 +1,10 @@
-// Platform's file calls: byte-exact round trips, the text read's byte-order-mark handling, directory creation, error codes
+// Platform's file calls: byte-exact round trips, the text read's byte-order-mark handling, directory creation and listing, error codes
 // a caller can branch on, and concurrent use. Sharing violations need a raw OS handle, so they live under Platform/Windows.
 
 #include "TestFramework.h"
 #include "TestHelpers.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <filesystem>
@@ -254,6 +255,57 @@ CDL_TEST_CASE(FileSystem, CreateDirectoriesHandlesPathsOutsideTheAnsiCodePage, U
 
 	CDL_CHECK(Platform::CreateDirectories(deepest).has_value());
 	CDL_EXPECT(std::filesystem::is_directory(deepest));
+}
+
+// Files from every level and no directories, empty ones included, so a caller only ever filters by name.
+CDL_TEST_CASE(FileSystem, ListFilesRecursiveFindsFilesAtEveryLevel, Unit)
+{
+	TempDirectory dir;
+	CDL_CHECK(Platform::CreateDirectories(dir / "one" / "two").has_value());
+	CDL_CHECK(Platform::CreateDirectories(dir / "empty").has_value());
+	CDL_CHECK(Platform::WriteFile(dir / "top.bin", Pattern(8, 10)).has_value());
+	CDL_CHECK(Platform::WriteFile(dir / "one" / "middle.bin", Pattern(8, 11)).has_value());
+	CDL_CHECK(Platform::WriteFile(dir / "one" / "two" / "deep.bin", Pattern(8, 12)).has_value());
+
+	auto files = Platform::ListFilesRecursive(dir.Path());
+	CDL_CHECK(files.has_value());
+
+	std::vector<std::filesystem::path> expected = { dir / "top.bin", dir / "one" / "middle.bin", dir / "one" / "two" / "deep.bin" };
+	std::ranges::sort(*files);
+	std::ranges::sort(expected);
+	CDL_EXPECT(*files == expected);
+}
+
+CDL_TEST_CASE(FileSystem, ListFilesRecursiveOfAnEmptyDirectoryIsEmpty, Unit)
+{
+	TempDirectory dir;
+
+	const auto files = Platform::ListFilesRecursive(dir.Path());
+	CDL_CHECK(files.has_value());
+	CDL_EXPECT(files->empty());
+}
+
+CDL_TEST_CASE(FileSystem, ListFilesRecursiveOfAMissingDirectoryIsNotFound, Unit)
+{
+	TempDirectory dir;
+
+	const auto files = Platform::ListFilesRecursive(dir / "no-such-dir");
+	CDL_CHECK_FALSE(files.has_value());
+	CDL_EXPECT_EQ(files.error().Code, FileErrorCode::NotFound);
+}
+
+// As for files, this fails if a narrow-string API sneaks into the path handling.
+CDL_TEST_CASE(FileSystem, ListFilesRecursiveHandlesPathsOutsideTheAnsiCodePage, Unit)
+{
+	TempDirectory dir;
+	const std::filesystem::path file = dir / L"папка" / L"ファイル.bin";
+	CDL_CHECK(Platform::CreateDirectories(file.parent_path()).has_value());
+	CDL_CHECK(Platform::WriteFile(file, Pattern(8, 13)).has_value());
+
+	const auto files = Platform::ListFilesRecursive(dir.Path());
+	CDL_CHECK(files.has_value());
+	CDL_CHECK_EQ(files->size(), 1u);
+	CDL_EXPECT(files->front() == file);
 }
 
 CDL_TEST_CASE(FileSystem, ToStringNamesEveryCode, Unit)

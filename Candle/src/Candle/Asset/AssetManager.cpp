@@ -10,23 +10,12 @@ namespace Candle {
 
 	namespace {
 
-		constexpr std::string_view kAssetRegistryFileName = "asset_registry.yaml";
-		constexpr std::string_view kAssetFileExtension = ".casset";
-
-		std::string GetTrueFileName(const std::filesystem::path& sourcePath, const std::string& subPath)
+		// Only the source file loses its extension; a subpath like "Cube.001" is a name, not a file
+		std::string GetAssetName(const std::filesystem::path& source, std::string_view subPath)
 		{
-			return subPath.empty() ? sourcePath.filename().string() : std::filesystem::path(subPath).filename().string();
-		}
-
-		std::string ToAssetFileName(AssetType type, std::string_view subPath)
-		{
-			std::string nameNoExt = std::filesystem::path(subPath).stem().string();
-			return std::format("{}{}", nameNoExt, AssetTypeToExt(type));
-		}
-
-		std::string ToAssetFilePath(const std::filesystem::path& destFolder, AssetType type, std::string_view subPath)
-		{
-			return (destFolder / ToAssetFileName(type, subPath)).string();
+			if (subPath.empty())
+				return source.stem().string();
+			return std::string(subPath.substr(subPath.find_last_of('/') + 1));
 		}
 
 	}
@@ -34,15 +23,10 @@ namespace Candle {
 	AssetManager::AssetManager(const AssetManagerSpecification& spec)
 		: m_Specification(spec), m_Registry(ScopedPtr<AssetRegistry>::Create())
 	{
-		auto registryFilePath = m_Specification.AssetDirectory / kAssetRegistryFileName;
-		if (Platform::FileExists(registryFilePath))
-			m_Registry->LoadRegistry(registryFilePath);
+		m_Registry->Scan(m_Specification.AssetDirectory);
 	}
 
-	AssetManager::~AssetManager()
-	{
-		m_Registry->WriteRegistry(m_Specification.AssetDirectory / kAssetRegistryFileName);
-	}
+	AssetManager::~AssetManager() = default;
 
 	std::expected<std::vector<AssetID>, ImportError> AssetManager::Import(const std::filesystem::path& source, const std::filesystem::path& destFolder)
 	{
@@ -67,7 +51,8 @@ namespace Candle {
 			AssetID id = GUIDGenerator::Generate();
 
 			// Write the asset file to the destination folder
-			std::string assetFilePath = ToAssetFilePath(destFolder, assetDesc.Type, GetTrueFileName(source, assetDesc.SubPath));
+			const std::string name = GetAssetName(source, assetDesc.SubPath);
+			const std::filesystem::path assetFilePath = destFolder / ToAssetFileName(name, assetDesc.Type);
 			AssetHeader header{ 
 				.ID{ id },
 				.Type{ assetDesc.Type }, 
@@ -85,7 +70,7 @@ namespace Candle {
 			};
 			auto writeResult = AssetSerializer::Serialize(assetFilePath, assetFile);
 			if (!writeResult)
-				return std::unexpected(ImportError{ ImportErrorCode::InvalidDestinationPath, std::format("Failed to write asset file '{}'", assetFilePath) });
+				return std::unexpected(ImportError{ ImportErrorCode::InvalidDestinationPath, std::format("Failed to write asset file '{}'", assetFilePath.string()) });
 
 			auto cookedBytes = importer->Cook(sourceFileData, assetDesc.SubPath, *assetDesc.DefaultProperties);
 			if (!cookedBytes)
@@ -101,9 +86,9 @@ namespace Candle {
 			AssetRegistryEntry entry{
 				.ID{ id },
 				.Type{ assetDesc.Type },
-				.Name{ GetTrueFileName(source, assetDesc.SubPath) },
-				.AssetPath{ std::filesystem::path(assetFilePath).make_preferred().string()},
-				.SourcePath{ std::filesystem::path(source).make_preferred().string() },
+				.Name{ name },
+				.AssetPath{ std::filesystem::path(assetFilePath).make_preferred() },
+				.SourcePath{ std::filesystem::path(source).make_preferred() },
 				.SubPath{ assetDesc.SubPath },
 				.Flags{ AssetEntryFlags::Transient }
 			};

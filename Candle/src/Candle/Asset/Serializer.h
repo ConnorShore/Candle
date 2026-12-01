@@ -57,7 +57,7 @@ namespace Candle {
 			ryml::Tree tree = ryml::parse_in_arena(view);
 			ryml::NodeRef root = tree.rootref();
 
-			T value;
+			T value{};
 			Derived::Read(root, value);
 			return value;
 		}

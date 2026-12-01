@@ -139,6 +139,7 @@ namespace Candle {
 		static std::expected<std::string, FileError> ReadTextFile(const std::filesystem::path& path);
 		static std::expected<void, FileError> WriteFile(const std::filesystem::path& path, std::span<const std::byte> data);
 		static std::expected<void, FileError> CreateDirectories(const std::filesystem::path& path);
+		static std::expected<std::vector<std::filesystem::path>, FileError> ListFilesRecursive(const std::filesystem::path& directory);	// Files only, each path starting with directory
 		static std::filesystem::path GetExecutableDirectory();	// Absolute; what relative asset directories resolve against
 
 	private:

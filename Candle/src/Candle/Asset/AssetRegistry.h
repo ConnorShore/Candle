@@ -12,6 +12,7 @@ namespace Candle {
 
 	enum class AssetEntryFlags
 	{
+		None,
 		Transient,
 		BuiltIn,
 		MissingSource,
@@ -29,27 +30,17 @@ namespace Candle {
 		AssetEntryFlags Flags;
 	};
 
-	struct AssetRegistrySpec
-	{
-		std::unordered_map<AssetID, AssetRegistryEntry> Entries;
-	};
-
+	// An index of the asset files on disk, which stay the source of truth. Rebuilt by Scan, never saved.
+	// Threading: main thread only. Async loads will look entries up from job workers, which needs a lock or a frozen copy first
 	class AssetRegistry
 	{
 	public:
+		void Scan(const std::filesystem::path& directory);	// Replaces every entry with the asset files found under directory
 		void AddEntry(AssetRegistryEntry&& entry);
-
-		void LoadRegistry(const std::filesystem::path& path);
-		void WriteRegistry(const std::filesystem::path& path);
 
 		std::optional<AssetRegistryEntry> GetEntry(AssetID id) const;
 
 		inline const std::unordered_map<AssetID, AssetRegistryEntry>& GetEntries() const { return m_Entries; }
-
-	private:
-		// TODO NOW: May need something better / more optimal than these
-		void Initialize(const AssetRegistrySpec& spec);
-		inline AssetRegistrySpec GetSpec() const { return AssetRegistrySpec{ m_Entries }; }
 
 	private:
 		std::unordered_map<AssetID, AssetRegistryEntry> m_Entries;

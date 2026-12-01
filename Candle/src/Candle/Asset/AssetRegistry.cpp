@@ -1,35 +1,66 @@
 #include "cdlpch.h"
 #include "AssetRegistry.h"
-#include "AssetRegistrySerializer.h"
+#include "AssetSerializer.h"
 
 #include "Candle/Platform/Platform.h"
 
 namespace Candle {
 
-	void AssetRegistry::AddEntry(AssetRegistryEntry&& entry)
+	void AssetRegistry::Scan(const std::filesystem::path& directory)
 	{
-		m_Entries[entry.ID] = std::move(entry);
-	}
+		m_Entries.clear();
 
-	void AssetRegistry::LoadRegistry(const std::filesystem::path& path)
-	{
-		auto spec = AssetRegistrySerializer::Deserialize(path);
-		if (!spec)
+		auto files = Platform::ListFilesRecursive(directory);
+		if (!files)
 		{
-			CDL_CORE_ERROR(LogChannel::Asset, "Failed to load asset registry from '{}': {}", path.string(), spec.error());
+			if (files.error().Code == FileErrorCode::NotFound)
+				CDL_CORE_WARN(LogChannel::Asset, "Asset directory '{}' doesn't exist", directory.string());
+			else
+				CDL_CORE_ERROR(LogChannel::Asset, "Failed to scan '{}' for asset files: {} (OS error {})", directory.string(), ToString(files.error().Code), files.error().OSError);
 			return;
 		}
 
-		Initialize(*spec);
+		for (const auto& path : *files)
+		{
+			if (path.extension() != kAssetFileExtension)
+				continue;
+
+			auto assetFile = AssetSerializer::Deserialize(path);
+			if (!assetFile)
+			{
+				CDL_CORE_ERROR(LogChannel::Asset, "Skipping asset file '{}': {}", path.string(), assetFile.error());
+				continue;
+			}
+
+			AssetRegistryEntry entry{
+				.ID{ assetFile->Header.ID },
+				.Type{ assetFile->Header.Type },
+				.Name{ AssetNameFromFile(path) },
+				.AssetPath{ path },
+				.Flags{ AssetEntryFlags::None }
+			};
+			if (assetFile->Source)
+			{
+				entry.SourcePath = assetFile->Source->Path;
+				entry.SubPath = assetFile->Source->SubPath;
+				if (!Platform::FileExists(entry.SourcePath))
+					entry.Flags = AssetEntryFlags::MissingSource;
+			}
+
+			// A copied asset file keeps the original's ID
+			auto [it, inserted] = m_Entries.try_emplace(entry.ID, std::move(entry));
+			if (!inserted)
+				CDL_CORE_WARN(LogChannel::Asset, "Skipping asset file '{}': it has the same ID as '{}'", path.string(), it->second.AssetPath.string());
+		}
+
+		CDL_CORE_INFO(LogChannel::Asset, "Found {} assets under '{}'", m_Entries.size(), directory.string());
 	}
 
-	void AssetRegistry::WriteRegistry(const std::filesystem::path& path)
+	void AssetRegistry::AddEntry(AssetRegistryEntry&& entry)
 	{
-		auto result = AssetRegistrySerializer::Serialize(path, GetSpec());
-		if (!result)
-			CDL_CORE_ERROR(LogChannel::Asset, "Failed to write asset registry to '{}': {}", path.string(), result.error());
-
-		CDL_CORE_INFO(LogChannel::Asset, "Wrote asset registry to '{}'", path.string());
+		// Importing over an existing asset file gives it a new ID, so the entry under the old one is stale
+		std::erase_if(m_Entries, [&](const auto& pair) { return pair.second.AssetPath == entry.AssetPath; });
+		m_Entries[entry.ID] = std::move(entry);
 	}
 
 	std::optional<AssetRegistryEntry> AssetRegistry::GetEntry(AssetID id) const
@@ -39,12 +70,6 @@ namespace Candle {
 			return it->second;
 
 		return std::nullopt;
-	}
-
-	void AssetRegistry::Initialize(const AssetRegistrySpec& spec)
-	{
-		m_Entries = spec.Entries;
-		CDL_CORE_INFO(LogChannel::Asset, "Initialized asset registry with {} entries", m_Entries.size());
 	}
 
 }

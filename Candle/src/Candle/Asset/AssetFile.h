@@ -8,9 +8,24 @@
 
 #include <filesystem>
 #include <expected>
+#include <format>
 #include <optional>
+#include <string>
+#include <string_view>
 
 namespace Candle {
+
+	constexpr std::string_view kAssetFileExtension = ".casset";
+
+	inline std::filesystem::path ToAssetFileName(std::string_view name, AssetType type)
+	{
+		return std::format("{}.{}{}", name, AssetTypeToTag(type), kAssetFileExtension);
+	}
+
+	inline std::string AssetNameFromFile(const std::filesystem::path& assetFile)
+	{
+		return assetFile.stem().stem().string();
+	}
 
 	struct AssetHeader
 	{

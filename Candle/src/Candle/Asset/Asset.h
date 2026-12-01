@@ -16,18 +16,18 @@ namespace Candle {
 		Shader
 	};
 
-	constexpr std::string_view AssetTypeToExt(AssetType type)
+	constexpr std::string_view AssetTypeToTag(AssetType type)
 	{
 		switch (type)
 		{
-		case AssetType::Texture: return ".ctex";
-		case AssetType::Material: return ".cmat";
-		case AssetType::Mesh: return ".cmesh";
-		case AssetType::Model: return ".cmodel";
-		case AssetType::Shader: return ".cshader";
+		case AssetType::Texture: return "tex";
+		case AssetType::Material: return "mat";
+		case AssetType::Mesh: return "mesh";
+		case AssetType::Model: return "model";
+		case AssetType::Shader: return "shader";
 		default:
 			CDL_CORE_ASSERT(false, "Unknown asset type");
-			return ".casset";
+			return "unknown";
 		}
 	}
 

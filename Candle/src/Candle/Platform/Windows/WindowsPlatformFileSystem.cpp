@@ -12,20 +12,25 @@ namespace Candle {
 	namespace {
 		constexpr std::string_view kUtf8Bom = "\xEF\xBB\xBF";
 
-		// RAII wrapper for a Windows HANDLE
-		struct ScopedWinHandle {
+		// RAII wrapper for a Windows HANDLE. Templated on the close call because it differs by kind: CloseHandle on a find
+		// handle fails and leaks it. Some APIs fail with null and others with INVALID_HANDLE_VALUE, so neither is closed
+		template<auto CloseFn>
+		struct ScopedHandle {
 			HANDLE Handle;
 
-			ScopedWinHandle(HANDLE h) : Handle(h) {}
-			~ScopedWinHandle() {
-				if (Handle != INVALID_HANDLE_VALUE)
-					::CloseHandle(Handle);
+			ScopedHandle(HANDLE h) : Handle(h) {}
+			~ScopedHandle() {
+				if (Handle != nullptr && Handle != INVALID_HANDLE_VALUE)
+					CloseFn(Handle);
 			}
 
 			// Delete copy constructor and assignment operator to prevent copying
-			ScopedWinHandle(const ScopedWinHandle&) = delete;
-			ScopedWinHandle& operator=(const ScopedWinHandle&) = delete;
+			ScopedHandle(const ScopedHandle&) = delete;
+			ScopedHandle& operator=(const ScopedHandle&) = delete;
 		};
+
+		using ScopedWinHandle = ScopedHandle<::CloseHandle>;
+		using ScopedFindHandle = ScopedHandle<::FindClose>;
 
 		FileError LastFileError()
 		{
@@ -186,6 +191,40 @@ namespace Candle {
 		}
 
 		return {};
+	}
+
+	std::expected<std::vector<std::filesystem::path>, FileError> Platform::ListFilesRecursive(const std::filesystem::path& directory)
+	{
+		std::vector<std::filesystem::path> files;
+		std::vector<std::filesystem::path> pending{ directory };
+		while (!pending.empty())
+		{
+			const std::filesystem::path current = std::move(pending.back());
+			pending.pop_back();
+
+			// Basic info skips looking up the 8.3 short name of every entry
+			WIN32_FIND_DATAW findData;
+			ScopedFindHandle find(::FindFirstFileExW((current / L"*").c_str(), FindExInfoBasic, &findData, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH));
+			if (find.Handle == INVALID_HANDLE_VALUE)
+				return std::unexpected(LastFileError());
+
+			do
+			{
+				const std::wstring_view name = findData.cFileName;
+				if (name == L"." || name == L"..")
+					continue;
+
+				if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+					files.push_back(current / findData.cFileName);
+				else if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))	// A junction can point back up the tree
+					pending.push_back(current / findData.cFileName);
+			} while (::FindNextFileW(find.Handle, &findData));
+
+			if (::GetLastError() != ERROR_NO_MORE_FILES)
+				return std::unexpected(LastFileError());
+		}
+
+		return files;
 	}
 
 	std::filesystem::path Platform::GetExecutableDirectory()
