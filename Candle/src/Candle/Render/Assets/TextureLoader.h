@@ -1,25 +1,37 @@
 #pragma once
 
-#include "Candle/Render/Assets/TextureData.h"
+#include "TextureData.h"
 
-#include <filesystem>
-#include <expected>
-#include <string>
-#include <vector>
+#include "Candle/Asset/IAssetLoader.h"
+
+#include <glm/glm.hpp>
 
 namespace Candle {
 
-	struct TextureLoadInfo
+	class TexturePool;
+
+	struct TextureLoadedAsset : public LoadedAsset
 	{
 		glm::uvec2 Extent;
 		TextureFormat Format;
+		TextureColorSpace ColorSpace;
 		std::vector<std::byte> Data;
 	};
-
-	class TextureLoader
+	
+	class TextureLoader : public IAssetLoader
 	{
 	public:
-		static std::expected<TextureLoadInfo, std::string> LoadTexture(const std::filesystem::path& filePath);
+		TextureLoader(TexturePool& texturePool);
+		virtual ~TextureLoader() = default;
+
+		virtual std::expected<ScopedPtr<LoadedAsset>, AssetLoadError> Load(AssetID id, std::span<const std::byte> cookedBytes) override;
+		virtual std::expected<ScopedPtr<Asset>, AssetLoadError> Create(AssetID id, LoadedAsset& loaded, AssetProperties* properties, std::string_view debugName) override;
+		virtual void Unload(Asset& asset) override;
+
+		inline virtual AssetType GetAssetType() const override { return AssetType::Texture; }
+
+	private:
+		TexturePool& m_TexturePool;
 	};
 
 }

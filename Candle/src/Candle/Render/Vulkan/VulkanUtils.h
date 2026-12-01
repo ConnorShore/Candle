@@ -76,4 +76,9 @@ namespace Candle {
 		}
 	}
 
+	inline TextureFormat ToTextureFormat(VkFormat format)
+	{
+		return ToTextureFormat(static_cast<vk::Format>(format));
+	}
+
 }

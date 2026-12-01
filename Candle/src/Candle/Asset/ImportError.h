@@ -10,6 +10,8 @@ namespace Candle {
 		InvalidSourcePath,
 		InvalidDestinationPath,
 		NoImporterFound,
+		NoLoaderFound,
+		AssetCreationFailed,
 		ImportFailed	// TODO: Split this up to different failure cases
 	};
 

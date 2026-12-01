@@ -105,7 +105,8 @@ namespace Candle {
 
 	void SandboxApp::OnUpdate(UpdateContext context)
 	{
-		RequestQuit();	// TEMPORARY, just to test the app lifecycle
+		//RequestQuit();	// TEMPORARY, just to test the app lifecycle
+
 		// Update textured cube transform to spin it
 		//Entity& cubeEntity = context.AppContext.ActiveWorld.Entities[0];
 		//cubeEntity.Transform = glm::rotate(cubeEntity.Transform, glm::radians(45.0f) * context.DeltaTime.GetSeconds(), glm::normalize(glm::vec3(1.0f, 1.0f, 0.0f)));

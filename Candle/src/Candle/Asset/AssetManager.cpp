@@ -50,6 +50,10 @@ namespace Candle {
 		{
 			AssetID id = GUIDGenerator::Generate();
 
+			IAssetLoader* loader = FindLoader(assetDesc.Type);
+			if (!loader)
+				return std::unexpected(ImportError{ ImportErrorCode::NoLoaderFound, std::format("No loader found for source file '{}'", source.string()) });
+
 			// Write the asset file to the destination folder
 			const std::string name = GetAssetName(source, assetDesc.SubPath);
 			const std::filesystem::path assetFilePath = destFolder / ToAssetFileName(name, assetDesc.Type);
@@ -71,18 +75,18 @@ namespace Candle {
 			auto writeResult = AssetSerializer::Serialize(assetFilePath, assetFile);
 			if (!writeResult)
 				return std::unexpected(ImportError{ ImportErrorCode::InvalidDestinationPath, std::format("Failed to write asset file '{}'", assetFilePath.string()) });
-
+			
+			// Cook the asset data and write it to a separate file in the destination folder
 			auto cookedBytes = importer->Cook(sourceFileData, assetDesc.SubPath, *assetDesc.DefaultProperties);
 			if (!cookedBytes)
 				return std::unexpected(cookedBytes.error());
 
-			// TODO NOW: Get root path from project settings and add cache folder as a constexpr here (or in project settings)
 			auto cookedDataPath = std::format("{}/{}.bin", destFolder.string(), id);
 			auto writeCookedResult = Platform::WriteFile(cookedDataPath, *cookedBytes);
 			if (!writeCookedResult)
 				return std::unexpected(ImportError{ ImportErrorCode::InvalidDestinationPath, std::format("Failed to write cooked data for asset of type {} from source file '{}' to '{}'", static_cast<int>(assetDesc.Type), source.string(), cookedDataPath) });
 
-			// TODO NOW: Add the asset to the registry
+			// Add the asset to the registry
 			AssetRegistryEntry entry{
 				.ID{ id },
 				.Type{ assetDesc.Type },
@@ -95,6 +99,20 @@ namespace Candle {
 			m_Registry->AddEntry(std::move(entry));
 
 			// TODO NOW: Call IAssetLoader to load the asset into memory and add its handle to the asset manager's loaded assets map and add it to return vector
+			//  Maybe we don't load here but require an explicit Load call after import? Maybe we do want to load here though TBD
+			{
+				// This portion would happen in a worker
+				auto loadedAsset = loader->Load(id, std::span(*cookedBytes));
+				if (!loadedAsset)
+					return std::unexpected(ImportError{ ImportErrorCode::ImportFailed, std::format("Failed to load asset of type {} from source file '{}' after import", static_cast<int>(assetDesc.Type), source.string()) });
+
+				// This part would happen outside the worker
+				auto createdAsset = loader->Create(id, *loadedAsset->Get(), assetDesc.DefaultProperties.Get(), name);
+				if (!createdAsset)
+					return std::unexpected(ImportError{ ImportErrorCode::AssetCreationFailed, std::format("Failed to create asset of type {} from source file '{}' after import", static_cast<int>(assetDesc.Type), source.string()) });
+
+				m_LoadedAssets.push_back(std::move(*createdAsset));
+			}
 
 			importedAssetIDs.push_back(id);
 		}

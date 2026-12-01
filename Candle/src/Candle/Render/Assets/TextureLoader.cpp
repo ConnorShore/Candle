@@ -1,35 +1,126 @@
 #include "cdlpch.h"
 #include "TextureLoader.h"
+#include "Texture.h"
 
-#include "Candle/Platform/Platform.h"
+#include "Candle/Render/Resources/TexturePool.h"
+#include "Candle/Render/Vulkan/VulkanUtils.h"
 
-#include <stb_image.h>
+#include <ktx.h>
 
 namespace Candle {
 
-	std::expected<TextureLoadInfo, std::string> TextureLoader::LoadTexture(const std::filesystem::path& filePath)
-	{
-		const auto texData = Platform::ReadFile(filePath);
-		if (!texData.has_value())
+	namespace {
+
+		TextureFormat GetTextureFormat(ktxTexture* texture) 
 		{
-			return std::unexpected(std::format("Failed to read '{}': {} (OS error {})",
-				filePath.string(), ToString(texData.error().Code), texData.error().OSError));
+			if (texture->classId != ktxTexture2_c) 
+			{
+				CDL_CORE_ERROR(LogChannel::Render, "ReadRawFormat(): Unsupported KTX texture class ID:", static_cast<uint32_t>(texture->classId));
+				return TextureFormat::Undefined;
+			}
+
+			auto* tex2 = reinterpret_cast<ktxTexture2*>(texture);
+			uint32_t vkFormat = tex2->vkFormat;
+			return ToTextureFormat(static_cast<vk::Format>(vkFormat));
 		}
 
-		int width = 0, height = 0, fileChannels = 0;
-		const stbi_uc* stbData = reinterpret_cast<const stbi_uc*>(texData.value().data());
-		stbi_uc* pixels = stbi_load_from_memory(stbData, static_cast<int>(texData->size()), &width, &height, &fileChannels, STBI_rgb_alpha);
-		if (!pixels)
-			return std::unexpected(std::format("Failed to decode '{}': {}", filePath.string(), stbi_failure_reason()));
+		TextureColorSpace GetTextureColorSpace(ktxTexture* texture)
+		{
+			if (texture->classId != ktxTexture2_c)
+			{
+				CDL_CORE_ERROR(LogChannel::Render, "GetTextureColorSpace(): Unsupported KTX texture class ID:", static_cast<uint32_t>(texture->classId));
+				return TextureColorSpace::Undefined;
+			}
 
-		const auto* first = reinterpret_cast<const std::byte*>(pixels);
-		std::vector<std::byte> rgba(first, first + static_cast<size_t>(width) * height * 4);
-		stbi_image_free(pixels);
-		return TextureLoadInfo{ 
-			.Extent = { width, height }, 
-			.Format = TextureFormat::Rgba8, 
-			.Data = std::move(rgba) 
+			auto* tex2 = reinterpret_cast<ktxTexture2*>(texture);
+			khr_df_transfer_e transfer = ktxTexture2_GetTransferFunction_e(tex2);
+
+			if (transfer == KHR_DF_TRANSFER_SRGB) {
+				return TextureColorSpace::Srgb;
+			}
+			if (transfer == KHR_DF_TRANSFER_LINEAR) {
+				return TextureColorSpace::Linear;
+			}
+
+			return TextureColorSpace::Undefined;
+		}
+
+	}
+
+	TextureLoader::TextureLoader(TexturePool& texturePool)
+		: m_TexturePool(texturePool)
+	{
+	}
+
+	std::expected<ScopedPtr<LoadedAsset>, AssetLoadError> TextureLoader::Load(AssetID id, std::span<const std::byte> cookedBytes)
+	{
+		ktxTexture* rawTexture = nullptr;
+
+		KTX_error_code result = ktxTexture_CreateFromMemory(
+			reinterpret_cast<const ktx_uint8_t*>(cookedBytes.data()),
+			cookedBytes.size(),
+			KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT,
+			&rawTexture
+		);
+
+		if (result != KTX_SUCCESS || !rawTexture)
+			return std::unexpected(AssetLoadError{ AssetLoadErrorCode::InvalidCookedData, std::format("Failed to load cooked texture '{}'", id) });
+
+		ktx_size_t imageSize = ktxTexture_GetImageSize(rawTexture, 0);
+		ktx_size_t offset = 0;
+		ktxTexture_GetImageOffset(rawTexture, 0, 0, 0, &offset);
+
+		const auto* src = reinterpret_cast<const std::byte*>(ktxTexture_GetData(rawTexture) + offset);
+		std::vector<std::byte> textureData(src, src + imageSize);
+
+		auto texAssetData = ScopedPtr<TextureLoadedAsset>::Create();
+		texAssetData->ID = id;
+		texAssetData->Extent = glm::uvec2(rawTexture->baseWidth, rawTexture->baseHeight);
+		texAssetData->Format = GetTextureFormat(rawTexture);
+		texAssetData->ColorSpace = GetTextureColorSpace(rawTexture);
+		texAssetData->Data = std::move(textureData);
+
+		ktxTexture_Destroy(rawTexture);
+
+		return texAssetData;
+	}
+
+	std::expected<ScopedPtr<Asset>, AssetLoadError> TextureLoader::Create(AssetID id, LoadedAsset& loaded, AssetProperties* properties, std::string_view debugName)
+	{
+		TextureProperties* textureProperties = dynamic_cast<TextureProperties*>(properties);
+		if (!textureProperties)
+			return std::unexpected(AssetLoadError{ AssetLoadErrorCode::InvalidProperties, std::format("Failed to create texture '{}': invalid properties", id) });
+
+		TextureData texData{
+			.Sampler = SamplerType::LinearWrap,	// TODO: Figure out where to set this (should it come from TextureProperties?)
+			.Usage = textureProperties->Usage,
+			.ColorSpace = static_cast<TextureLoadedAsset&>(loaded).ColorSpace,
+			.Format = static_cast<TextureLoadedAsset&>(loaded).Format,
+			.Extent = static_cast<TextureLoadedAsset&>(loaded).Extent
 		};
+
+		TextureCreateSpec spec{
+			.Data = static_cast<TextureLoadedAsset&>(loaded).Data,
+			.Extent = static_cast<TextureLoadedAsset&>(loaded).Extent,
+			.Format = static_cast<TextureLoadedAsset&>(loaded).Format,
+			.ColorSpace = static_cast<TextureLoadedAsset&>(loaded).ColorSpace,
+			.DebugName = std::string(debugName)
+		};
+
+		ScopedPtr<Texture> textureAsset = ScopedPtr<Texture>::Create();
+		textureAsset->m_TextureData = std::move(texData);
+		textureAsset->m_GPUHandle = m_TexturePool.CreateTexture(std::move(spec));
+		return textureAsset;
+	}
+
+	void TextureLoader::Unload(Asset& asset)
+	{
+		Texture& textureAsset = static_cast<Texture&>(asset);
+
+		if (textureAsset.m_GPUHandle.IsValid())
+			m_TexturePool.ReleaseTexture(textureAsset.m_GPUHandle);
+
+		textureAsset.m_GPUHandle = GPUTextureHandle{}; // Reset the handle to an invalid state
 	}
 
 }

@@ -49,13 +49,11 @@ namespace Candle {
 			return std::unexpected(ImportError{ ImportErrorCode::ImportFailed, "Failed to write KTX texture to memory. Error code: " + std::to_string(result) });
 		}
 
-		// Write imageData to vector to be returned
-		std::vector<std::byte> outputData(ktxSize);
-		std::memcpy(outputData.data(), imageData, ktxSize);
+		const auto* bytes = reinterpret_cast<const std::byte*>(imageData);
+		std::vector<std::byte> outputData(bytes, bytes + ktxSize);
 
-		// Clean up
+		free(imageData);	// libktx allocates it with malloc
 		ktxTexture_Destroy(ktxTexture(texture));
-		//delete[] imageData;
 
 		return outputData;
 	}

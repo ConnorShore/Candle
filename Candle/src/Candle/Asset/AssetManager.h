@@ -58,6 +58,7 @@ namespace Candle {
 
 		std::vector<ScopedPtr<IAssetImporter>> m_AssetImporters;
 		std::vector<ScopedPtr<IAssetLoader>> m_AssetLoaders;
+		std::vector<ScopedPtr<Asset>> m_LoadedAssets;
 	};
 
 	// Temporary placeholder for loose structure
