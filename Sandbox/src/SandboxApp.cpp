@@ -62,10 +62,18 @@ namespace Candle {
 			}
 		};
 
-		auto assetIds = context.AssetManager.Import(GetSpecification().EngineAssetDir / "textures/box.jpg", GetSpecification().EngineAssetDir / "assetCache");
+		auto assetIds = context.AssetManager.FindOrImport(GetSpecification().EngineAssetDir / "textures/box.jpg", GetSpecification().EngineAssetDir / "assetCache");
 		if (!assetIds)
 		{
 			CDL_ERROR(LogChannel::Asset, "Failed to import asset: {}", assetIds.error().Message);
+			return;
+		}
+
+		AssetHandle<Texture> textureHandle{ assetIds->front() };
+		auto texture = context.AssetManager.Load<Texture>(textureHandle);
+		if (!texture)
+		{
+			CDL_ERROR(LogChannel::Asset, "Failed to load texture: {}", texture.error().Message);
 			return;
 		}
 

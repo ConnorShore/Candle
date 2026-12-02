@@ -20,3 +20,6 @@
 	path = Candle/vendor/ktx/ktx
 	url = https://github.com/KhronosGroup/KTX-Software.git
 	shallow = true
+[submodule "Candle/vendor/rapidyaml/rapidyaml"]
+	path = Candle/vendor/rapidyaml/rapidyaml
+	url = https://github.com/biojppm/rapidyaml.git

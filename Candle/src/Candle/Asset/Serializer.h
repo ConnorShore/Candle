@@ -47,7 +47,8 @@ namespace Candle {
 			return {};
 		}
 
-		inline static std::expected<T, std::string> Deserialize(const std::filesystem::path& path)
+		// Read fills in value, so a caller can hand in parts Read can't create itself, like an AssetFile's properties
+		inline static std::expected<T, std::string> Deserialize(const std::filesystem::path& path, T value = {})
 		{
 			auto fileData = Platform::ReadFile(path);
 			if (!fileData)
@@ -57,7 +58,6 @@ namespace Candle {
 			ryml::Tree tree = ryml::parse_in_arena(view);
 			ryml::NodeRef root = tree.rootref();
 
-			T value{};
 			Derived::Read(root, value);
 			return value;
 		}

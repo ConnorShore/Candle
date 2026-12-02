@@ -86,6 +86,11 @@ namespace Candle {
 		return texAssetData;
 	}
 
+	ScopedPtr<AssetProperties> TextureLoader::CreateProperties() const
+	{
+		return ScopedPtr<TextureProperties>::Create();
+	}
+
 	std::expected<ScopedPtr<Asset>, AssetLoadError> TextureLoader::Create(LoadedAsset* loaded, AssetProperties* properties, std::string_view debugName)
 	{
 		TextureProperties* textureProperties = dynamic_cast<TextureProperties*>(properties);

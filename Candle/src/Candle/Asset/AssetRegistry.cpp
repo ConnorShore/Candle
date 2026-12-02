@@ -3,8 +3,19 @@
 #include "AssetSerializer.h"
 
 #include "Candle/Platform/Platform.h"
+#include "Candle/Utils/Hash.h"
 
 namespace Candle {
+
+	namespace {
+
+		uint64_t CreateEntryHash(std::filesystem::path sourcePath, std::string_view subPath)
+		{
+			std::string normalized = sourcePath.lexically_normal().generic_string();
+			std::string combined = normalized + "|" + std::string(subPath);
+			return Hash::HH3_Hash64(combined.c_str(), combined.size());
+		}
+	}
 
 	void AssetRegistry::Scan(const std::filesystem::path& directory)
 	{
@@ -50,7 +61,14 @@ namespace Candle {
 			// A copied asset file keeps the original's ID
 			auto [it, inserted] = m_Entries.try_emplace(entry.ID, std::move(entry));
 			if (!inserted)
+			{
 				CDL_CORE_WARN(LogChannel::Asset, "Skipping asset file '{}': it has the same ID as '{}'", path.string(), it->second.AssetPath.string());
+				continue;
+			}
+
+			// Add the hash of the source file path to the hash-to-ID map for quick lookups
+			uint64_t hash = CreateEntryHash(it->second.SourcePath.string(), it->second.SubPath);
+			m_HashToIDMap[hash] = entry.ID;
 		}
 
 		CDL_CORE_INFO(LogChannel::Asset, "Found {} assets under '{}'", m_Entries.size(), directory.string());
@@ -68,6 +86,19 @@ namespace Candle {
 		auto it = m_Entries.find(id);
 		if (it != m_Entries.end())
 			return it->second;
+
+		return std::nullopt;
+	}
+
+	std::optional<AssetRegistryEntry> AssetRegistry::GetEntry(std::string_view sourcePath, std::string_view subPath) const
+	{
+		if (m_HashToIDMap.empty())
+			return std::nullopt;
+
+		uint64_t hash = CreateEntryHash(sourcePath, subPath);
+		auto it = m_HashToIDMap.find(hash);
+		if (it != m_HashToIDMap.end())
+			return GetEntry(it->second);
 
 		return std::nullopt;
 	}

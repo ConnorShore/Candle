@@ -62,8 +62,8 @@ namespace Candle {
 		if (root.has_child("Source"))
 			DeserializeAssetSource(root["Source"], assetFile.Source.emplace());
 
-		// Deserialize leaves this null, since the concrete type depends on Header.Type; the registry scan only needs the header
-		// and source. TODO: create them from Header.Type once loading reads asset files
+		// Only read into a set the caller passed to Deserialize, since the concrete type depends on Header.Type. The registry
+		// scan passes none; it only needs the header and source.
 		if (assetFile.Properties)
 			assetFile.Properties->Read(root["Properties"]);
 	}

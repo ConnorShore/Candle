@@ -22,6 +22,11 @@ namespace Candle {
 		return std::format("{}.{}{}", name, AssetTypeToTag(type), kAssetFileExtension);
 	}
 
+	inline std::filesystem::path ToCookedFileName(AssetID id)
+	{
+		return std::format("{}.bin", id);
+	}
+
 	inline std::string AssetNameFromFile(const std::filesystem::path& assetFile)
 	{
 		return assetFile.stem().stem().string();

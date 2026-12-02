@@ -10,7 +10,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
+          # Not recursive: no vendor needs its own submodules, and KTX's would pull its 114 MiB test suite
+          submodules: true
       - name: Install Vulkan SDK
         uses: jakoch/install-vulkan-sdk-action@v1
         with:

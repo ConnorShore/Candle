@@ -18,11 +18,4 @@ namespace Candle {
 		return lowerStr;
 	}
 
-	inline uint64_t HashStringToUUID(std::string_view str)
-	{
-		// TODO: Use a better hashing algorithm, this is just a placeholder for now
-		std::hash<std::string_view> hasher;
-		return hasher(str);
-	}
-
 }

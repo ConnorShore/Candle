@@ -18,8 +18,6 @@
    includedirs 
    {
       "src",
-      "vendor/ImGuizmo",
-      "vendor/imgui-node-editor",
       "%{wks.location}/Candle/src",
       "%{wks.location}/Candle/vendor/glm",
       "%{wks.location}/Candle/vendor/SDL3/SDL3/include",

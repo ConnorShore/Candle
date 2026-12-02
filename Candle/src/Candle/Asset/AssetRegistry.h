@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <unordered_map>
 #include <optional>
+#include <cstdint>
 
 namespace Candle {
 
@@ -39,11 +40,13 @@ namespace Candle {
 		void AddEntry(AssetRegistryEntry&& entry);
 
 		std::optional<AssetRegistryEntry> GetEntry(AssetID id) const;
+		std::optional<AssetRegistryEntry> GetEntry(std::string_view sourcePath, std::string_view subPath) const;
 
 		inline const std::unordered_map<AssetID, AssetRegistryEntry>& GetEntries() const { return m_Entries; }
 
 	private:
 		std::unordered_map<AssetID, AssetRegistryEntry> m_Entries;
+		std::unordered_map<uint64_t, AssetID> m_HashToIDMap;	// Maps the hash of the source file path to the asset ID for quick lookups
 	};
 
 }

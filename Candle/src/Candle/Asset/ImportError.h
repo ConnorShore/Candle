@@ -12,6 +12,7 @@ namespace Candle {
 		NoImporterFound,
 		NoLoaderFound,
 		AssetCreationFailed,
+		AssetAlreadyExists,
 		ImportFailed	// TODO: Split this up to different failure cases
 	};
 

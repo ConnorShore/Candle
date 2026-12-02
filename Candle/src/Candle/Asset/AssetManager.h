@@ -17,6 +17,7 @@
 #include <vector>
 #include <cstdint>
 #include <cstddef>
+#include <expected>
 
 namespace Candle {
 
@@ -28,30 +29,56 @@ namespace Candle {
 		Candle::JobSystem& JobSystem;
 	};
 
+	enum class AssetStatus
+	{
+		Invalid,
+		Unloaded,
+		Loading,
+		Loaded
+	};
+
 	class AssetManager
 	{
 	public:
 		AssetManager(const AssetManagerSpecification& spec);
 		~AssetManager();
 
-		template<IsAsset T> AssetHandle<T> 
-		Load(AssetHandle<T> handle);					// Acquires; returns at once
+		template<IsAsset T>
+		std::expected<T*, AssetLoadError> Load(AssetHandle<T> handle);		// Main thread; blocks until created, or returns it if it already is
 
-		template<IsAsset T> AssetHandle<T> 
-		Load(const std::filesystem::path& assetPath);	// The asset file's path, never the source's
+		template<IsAsset T>
+		void LoadAsync(AssetHandle<T> handle);
+
+		template<IsAsset T>
+		T* Get(AssetHandle<T> handle) const;	// Returns nullptr if not loaded
+
+		template<IsAsset T>
+		AssetStatus GetStatus(AssetHandle<T> handle) const;
 
 		void RegisterLoader(ScopedPtr<IAssetLoader> loader);
 
 #if !defined(CDL_DIST)
 		// TODO: Eventually return which assets were successfully imported and which failed, with error messages for each failure
 		std::expected<std::vector<AssetID>, ImportError> Import(const std::filesystem::path& source, const std::filesystem::path& destFolder);
-		//std::expected<void, ImportError> Reimport(AssetID id);
-		//std::expected<std::vector<AssetID>, ImportError> FindOrImport(const std::filesystem::path& source, const std::filesystem::path& destFolder);
+		std::expected<std::vector<AssetID>, ImportError> FindOrImport(const std::filesystem::path& source, const std::filesystem::path& destFolder);
+		std::expected<void, ImportError> Reimport(AssetID id);
 
 		void RegisterImporter(ScopedPtr<IAssetImporter> importer);
 #endif
 
 	private:
+		struct DiscoverAssetsResult
+		{
+			IAssetImporter* Importer;
+			std::vector<ImportedAssetDesc> Descs;
+			const SourceFile& Source;
+		};
+
+		std::expected<DiscoverAssetsResult, ImportError> DiscoverAssets(const SourceFile& sourceFile, const std::filesystem::path& destFolder);
+		std::expected<std::vector<AssetID>, ImportError> ImportAssets(const DiscoverAssetsResult& discoveredAssets, const std::filesystem::path& destFolder);
+
+		std::expected<Asset*, AssetLoadError> LoadAsset(AssetID id, AssetType type);
+
 		IAssetImporter* FindImporter(std::string_view extension) const;
 		IAssetLoader* FindLoader(AssetType type) const;
 
@@ -63,57 +90,48 @@ namespace Candle {
 
 		std::vector<ScopedPtr<IAssetImporter>> m_AssetImporters;
 		std::vector<ScopedPtr<IAssetLoader>> m_AssetLoaders;
-		std::vector<ScopedPtr<Asset>> m_LoadedAssets;
+		std::unordered_map<AssetID, ScopedPtr<Asset>> m_LoadedAssets;
 	};
 
-	// Temporary placeholder for loose structure
-	//class AssetManager
-	//{
-	//public:
-	//	AssetManager() = default;
-	//	~AssetManager() = default;
+	// TODO NOW: Add these to a .inl file
 
-	//	// Temporary placeholder for now (creates default mesh for now)
-	//	uint64_t LoadAsset(SharedPtr<Asset> asset);
+	template<IsAsset T>
+	AssetStatus Candle::AssetManager::GetStatus(AssetHandle<T> handle) const
+	{
+		// If in m_LoadedAssets, its loaded
+		// If its in m_PendingLoads, its loading
+		// If its in neither but in registry, its unloaded
+		// If its not in registry, its invalid
+	}
 
-	//	template<IsAsset T>
-	//	[[nodiscard]] inline uint64_t LoadAsset(const std::string& name, const std::filesystem::path& filePath)
-	//	{
-	//		SharedPtr<T> newAsset = SharedPtr<T>::Create(name, filePath);
-	//		return LoadAsset(newAsset);
-	//	}
+	template<IsAsset T>
+	T* Candle::AssetManager::Get(AssetHandle<T> handle) const
+	{
+		auto it = m_LoadedAssets.find(handle.ID);
+		if (it == m_LoadedAssets.end())
+			return nullptr;
 
-	//	void UnloadAsset(const std::string& name, AssetType type);
+		CDL_CORE_ASSERT(it->second->GetType() == T::kType, "Asset {} isn't a {}", handle.ID, AssetTypeToTag(T::kType));
+		return static_cast<T*>(it->second.Get());
+	}
 
-	//	// See if can enfore kType to be defined via Asset (IsAsset above should work partially but want compiler error if kType is not defined when creating a new asset class
-	//	// Then GetType() can exist in base asset class and return kType (which is static) for the derived class
-	//	template<IsAsset T>
-	//	[[nodiscard]] inline SharedPtr<T> GetAsset(const std::string& name) const
-	//	{
-	//		SharedPtr<Asset> asset = GetAsset(HashToUUID(name, T::kType));
-	//		CDL_CORE_ASSERT(!asset || asset->GetType() == T::kType, "AssetID collision");
-	//		return StaticPointerCast<T>(asset);
-	//	}
+	template<IsAsset T>
+	void Candle::AssetManager::LoadAsync(AssetHandle<T> handle)
+	{
+		// If the asset is already loaded, do nothing
+		// Load the asset in a job, and queue a job to create it on the main thread when the load is complete
+		// Then flush the creation queue on Update() and add the created asset to m_LoadedAssets
+		//		- GPU uploads will be queued in the creation job and will happen on a transfer queue
+	}
 
-	//	[[nodiscard]] SharedPtr<Asset> GetAsset(uint64_t uuid) const;
+	template<IsAsset T>
+	std::expected<T*, AssetLoadError> Candle::AssetManager::Load(AssetHandle<T> handle)
+	{
+		auto asset = LoadAsset(handle.ID, T::kType);
+		if (!asset)
+			return std::unexpected(std::move(asset.error()));
 
-	//	template<IsAsset T>
-	//	[[nodiscard]] inline SharedPtr<T> GetAsset(uint64_t uuid) const
-	//	{
-	//		SharedPtr<Asset> asset = GetAsset(uuid);
-	//		CDL_CORE_ASSERT(!asset || asset->GetType() == T::kType, "AssetID collision");
-	//		return StaticPointerCast<T>(asset);
-	//	}
-
-	//	void RegisterAssetHandler(ScopedPtr<IAssetHandler> handler);
-
-	//private:
-	//	// TODO: Probably move to some utility class for hashing
-	//	uint64_t HashToUUID(std::string_view name, AssetType type) const;
-
-	//private:
-	//	std::unordered_map<uint64_t, SharedPtr<Asset>> m_Assets;
-	//	std::unordered_map<AssetType, ScopedPtr<IAssetHandler>> m_AssetHandlers;
-	//};
+		return static_cast<T*>(*asset);
+	}
 
 }

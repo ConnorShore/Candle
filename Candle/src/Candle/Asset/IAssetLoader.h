@@ -24,6 +24,10 @@ namespace Candle {
 
 	enum class AssetLoadErrorCode
 	{
+		AssetNotFound,
+		TypeMismatch,
+		NoLoaderFound,
+		ReadFailed,
 		InvalidCookedData,
 		InvalidProperties,
 	};
@@ -40,6 +44,9 @@ namespace Candle {
 		virtual ~IAssetLoader() = default;
 
 		virtual AssetType GetAssetType() const = 0;
+
+		// Threading: any thread; an empty set for the asset file's properties to be read into
+		virtual ScopedPtr<AssetProperties> CreateProperties() const = 0;
 
 		// Threading: job worker; must not touch pools, the registry or other assets
 		virtual std::expected<ScopedPtr<LoadedAsset>, AssetLoadError> Load(AssetID id, std::span<const std::byte> cookedBytes) = 0;
