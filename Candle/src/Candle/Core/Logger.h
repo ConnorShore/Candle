@@ -25,6 +25,8 @@ namespace Candle {
 
 	inline constexpr size_t kLogLevelCount = 5;
 
+	// TODO: Probably be able to customize these eventually
+	//  so games can add their own channels
 	enum class LogChannel : uint16_t
 	{
 		None			= 0,

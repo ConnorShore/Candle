@@ -86,7 +86,7 @@ namespace Candle {
 		}
 
 		// Threading: any thread, so a LoadAsync job can run it too; touches only what it's handed
-		std::expected<ScopedPtr<LoadedAsset>, AssetLoadError> ReadAsset(AssetID id, IAssetLoader& loader, const std::filesystem::path& assetPath, const std::filesystem::path& cookedPath, AssetProperties& properties)
+		std::expected<ScopedPtr<LoadedAsset>, AssetLoadError> ReadAndLoadAsset(AssetID id, IAssetLoader& loader, const std::filesystem::path& assetPath, const std::filesystem::path& cookedPath, AssetProperties& properties)
 		{
 			// Only the properties are needed from the asset file
 			auto assetFile = AssetSerializer::Deserialize(assetPath, AssetFile{ .Properties{ &properties } });
@@ -98,6 +98,24 @@ namespace Candle {
 				return std::unexpected(AssetLoadError{ AssetLoadErrorCode::ReadFailed, std::format("Failed to read cooked data '{}': {} (OS error {})", cookedPath.string(), ToString(cookedBytes.error().Code), cookedBytes.error().OSError) });
 
 			return loader.Load(id, *cookedBytes);
+		}
+
+		// Threading: job worker; data is the LoadEntry it owns, see LoadEntryWorkerData
+		void LoadAssetJobFunc(uintptr_t data, uint32_t index)
+		{
+			LoadEntry* loadEntry = reinterpret_cast<LoadEntry*>(data);
+			loadEntry->Worker.Properties = loadEntry->Main.Loader->CreateProperties();
+
+			auto loadedAsset = ReadAndLoadAsset(loadEntry->Main.AssetEntry.ID, *loadEntry->Main.Loader, loadEntry->Main.AssetEntry.AssetPath, loadEntry->Main.CookedPath, *loadEntry->Worker.Properties);
+			if (!loadedAsset)
+			{
+				loadEntry->Worker.Error = std::move(loadedAsset.error());
+				loadEntry->State.store(LoadEntryState::ReadyToCreate, std::memory_order_release);
+				return;
+			}
+
+			loadEntry->Worker.LoadedAsset = std::move(*loadedAsset);
+			loadEntry->State.store(LoadEntryState::ReadyToCreate, std::memory_order_release);
 		}
 	}
 
@@ -116,6 +134,39 @@ namespace Candle {
 			if (loader)
 				loader->Unload(*asset);
 		}
+	}
+
+	void AssetManager::Update()
+	{
+		// Flush the creation queue and add created assets to m_LoadedAssets
+		auto readyEntries = m_LoadTable.GetReadyToCreateEntries();
+		for (auto* entry : readyEntries)
+		{
+			// Create the asset from the loaded data
+			AssetRegistryEntry& assetEntry = entry->Main.AssetEntry;
+			LoadedAsset* loadedAsset = entry->Worker.LoadedAsset.Get();
+			if (!loadedAsset)
+			{
+				CDL_CORE_ERROR(LogChannel::Asset, "Failed to load asset {}: {}", assetEntry.ID, entry->Worker.Error ? entry->Worker.Error->Message : "Unknown error");
+				continue;
+			}
+
+			auto createdAsset =entry->Main.Loader->Create(loadedAsset, entry->Worker.Properties.Get(), assetEntry.Name);
+			if (!createdAsset)
+			{
+				CDL_CORE_ERROR(LogChannel::Asset, "Failed to create asset {}: {}", assetEntry.ID, createdAsset.error().Message);
+				continue;
+			}
+
+			Asset* asset = createdAsset->Get();
+			m_LoadedAssets.emplace(assetEntry.ID, std::move(*createdAsset));
+
+			// Mark the entry as free
+			entry->State.store(LoadEntryState::Free, std::memory_order_release);
+		}
+
+		// Clear the ready to create entries vector for the next update
+		m_LoadTable.ClearReadyToCreateEntries();
 	}
 
 	std::expected<std::vector<AssetID>, ImportError> AssetManager::Import(const std::filesystem::path& source, const std::filesystem::path& destFolder)
@@ -285,7 +336,7 @@ namespace Candle {
 		// Import writes the cooked file next to the asset file
 		ScopedPtr<AssetProperties> properties = loader->CreateProperties();
 		std::filesystem::path cookedPath = registryEntry->AssetPath.parent_path() / ToCookedFileName(id);
-		auto loadedAsset = ReadAsset(id, *loader, registryEntry->AssetPath, cookedPath, *properties);
+		auto loadedAsset = ReadAndLoadAsset(id, *loader, registryEntry->AssetPath, cookedPath, *properties);
 		if (!loadedAsset)
 			return std::unexpected(std::move(loadedAsset.error()));
 
@@ -296,6 +347,46 @@ namespace Candle {
 		Asset* asset = createdAsset->Get();
 		m_LoadedAssets.emplace(id, std::move(*createdAsset));
 		return asset;
+	}
+
+	void AssetManager::LoadAssetAsync(AssetID id, AssetType type)
+	{
+		// If the asset is already loaded, do nothing
+		if (auto it = m_LoadedAssets.find(id); it != m_LoadedAssets.end())
+		{
+			CDL_CORE_ASSERT(it->second->GetType() == type, "Asset {} isn't a {}", id, AssetTypeToTag(type));
+			return;
+		}
+
+		auto assetEntry = m_Registry->GetEntry(id);
+		if (!assetEntry)
+		{
+			CDL_CORE_ERROR(LogChannel::Asset, "Asset not found with id: {}", id);
+			return;
+		}
+
+		auto freeIndex = m_LoadTable.ReserveFreeIndex();
+		if (!freeIndex)
+		{
+			// TODO NOW: Temporary, eventually will fill a queue to be drained as entries are freed
+			CDL_CORE_ERROR(LogChannel::Asset, "Failed to load asset, table full");
+			return;
+		}
+
+		LoadEntry* loadEntry = m_LoadTable.GetEntry(*freeIndex);
+		loadEntry->Main.AssetEntry = *assetEntry;
+		loadEntry->Main.Loader = FindLoader(type);
+		loadEntry->Main.CookedPath = assetEntry->AssetPath.parent_path() / ToCookedFileName(id);
+
+		JobSpec spec{
+			.EntryFunc = &LoadAssetJobFunc,
+			.FuncData = reinterpret_cast<uintptr_t>(loadEntry),	// TODO NOW: Make reinterprets casts into macro for jobspec stuff
+			.Name = "Load Asset"
+		};
+		loadEntry->Main.Job = m_JobSystem.KickJob(spec);
+		// Load the asset in a job, and queue a job to create it on the main thread when the load is complete
+		// Then flush the creation queue on Update() and add the created asset to m_LoadedAssets
+		//		- GPU uploads will be queued in the creation job and will happen on a transfer queue
 	}
 
 	IAssetImporter* AssetManager::FindImporter(std::string_view extension) const

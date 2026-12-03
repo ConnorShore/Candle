@@ -2,6 +2,7 @@
 
 #include <Candle.h>
 #include <Candle/App/EntryPoint.h>
+#include <Candle/Render/Assets/Texture.h>
 
 namespace Candle {
 
@@ -20,6 +21,8 @@ namespace Candle {
 		CameraLens m_CameraLens{ PerspectiveLens{ .VerticalFov = glm::radians(60.0f), .Near = 0.1f, .Far = 100.0f } };
 		CameraPose m_CameraPose{ .Position = glm::vec3(2.0f, 2.0f, 2.0f) };	// OnInit aims it at the cubes
 		SimpleController m_CameraController{ .MoveSpeed = 2.0f, .LookSpeed = 0.5f };
+
+		AssetHandle<Texture> m_BoxTexHandle, m_BigTexHandle;
 	};
 
 	ScopedPtr<Application> CreateApplication(int argc, char** argv)

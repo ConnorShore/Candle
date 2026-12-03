@@ -6,6 +6,7 @@
 #include "IAssetImporter.h"
 #include "IAssetLoader.h"
 #include "ImportError.h"
+#include "AssetLoadTable.h"
 
 #include "Candle/Core/Job/JobSystem.h"
 #include "Candle/Core/Memory/ScopedPtr.h"
@@ -43,6 +44,8 @@ namespace Candle {
 		AssetManager(const AssetManagerSpecification& spec);
 		~AssetManager();
 
+		void Update();	// Main thread; flushes creation queue and adds created assets to m_LoadedAssets
+
 		template<IsAsset T>
 		std::expected<T*, AssetLoadError> Load(AssetHandle<T> handle);		// Main thread; blocks until created, or returns it if it already is
 
@@ -53,7 +56,7 @@ namespace Candle {
 		T* Get(AssetHandle<T> handle) const;	// Returns nullptr if not loaded
 
 		template<IsAsset T>
-		AssetStatus GetStatus(AssetHandle<T> handle) const;
+		AssetStatus GetStatus(AssetHandle<T> handle);
 
 		void RegisterLoader(ScopedPtr<IAssetLoader> loader);
 
@@ -78,6 +81,7 @@ namespace Candle {
 		std::expected<std::vector<AssetID>, ImportError> ImportAssets(const DiscoverAssetsResult& discoveredAssets, const std::filesystem::path& destFolder);
 
 		std::expected<Asset*, AssetLoadError> LoadAsset(AssetID id, AssetType type);
+		void LoadAssetAsync(AssetID id, AssetType type);
 
 		IAssetImporter* FindImporter(std::string_view extension) const;
 		IAssetLoader* FindLoader(AssetType type) const;
@@ -87,6 +91,7 @@ namespace Candle {
 		JobSystem& m_JobSystem;
 
 		ScopedPtr<AssetRegistry> m_Registry;
+		AssetLoadTable m_LoadTable;
 
 		std::vector<ScopedPtr<IAssetImporter>> m_AssetImporters;
 		std::vector<ScopedPtr<IAssetLoader>> m_AssetLoaders;
@@ -94,14 +99,17 @@ namespace Candle {
 	};
 
 	// TODO NOW: Add these to a .inl file
-
 	template<IsAsset T>
-	AssetStatus Candle::AssetManager::GetStatus(AssetHandle<T> handle) const
+	AssetStatus Candle::AssetManager::GetStatus(AssetHandle<T> handle)
 	{
-		// If in m_LoadedAssets, its loaded
-		// If its in m_PendingLoads, its loading
-		// If its in neither but in registry, its unloaded
-		// If its not in registry, its invalid
+		if (m_LoadedAssets.find(handle.ID) != m_LoadedAssets.end())
+			return AssetStatus::Loaded;
+		else if (m_LoadTable.IsAssetLoading(handle.ID))
+			return AssetStatus::Loading;
+		else if (m_Registry->GetEntry(handle.ID))
+			return AssetStatus::Unloaded;
+		else
+			return AssetStatus::Invalid;
 	}
 
 	template<IsAsset T>
@@ -118,10 +126,7 @@ namespace Candle {
 	template<IsAsset T>
 	void Candle::AssetManager::LoadAsync(AssetHandle<T> handle)
 	{
-		// If the asset is already loaded, do nothing
-		// Load the asset in a job, and queue a job to create it on the main thread when the load is complete
-		// Then flush the creation queue on Update() and add the created asset to m_LoadedAssets
-		//		- GPU uploads will be queued in the creation job and will happen on a transfer queue
+		LoadAssetAsync(handle.ID, T::kType);
 	}
 
 	template<IsAsset T>

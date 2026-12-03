@@ -122,6 +122,10 @@ namespace Candle {
 
 			// TODO: Implement game logic //
 
+			// Update the asset manager
+			// TODO NOW: See if better place to call this
+			m_AssetManager.Update();
+
 			if (!m_Specification.Headless)
 			{
 				// Capture the render stats from the last completed frame

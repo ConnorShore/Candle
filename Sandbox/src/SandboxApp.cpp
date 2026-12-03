@@ -2,7 +2,6 @@
 
 #include <Candle/Core/Job/JobSystem.h>
 #include <Candle/Render/Assets/MeshAsset.h>
-#include <Candle/Render/Assets/Texture.h>
 
 #include <imgui.h>
 
@@ -68,14 +67,25 @@ namespace Candle {
 			CDL_ERROR(LogChannel::Asset, "Failed to import asset: {}", assetIds.error().Message);
 			return;
 		}
+		m_BoxTexHandle = AssetHandle<Texture>{ assetIds->front() };
 
-		AssetHandle<Texture> textureHandle{ assetIds->front() };
-		auto texture = context.AssetManager.Load<Texture>(textureHandle);
-		if (!texture)
+		auto bigAssetIds = context.AssetManager.FindOrImport(GetSpecification().EngineAssetDir / "textures/sample-10mb.png", GetSpecification().EngineAssetDir / "assetCache");
+		if (!bigAssetIds)
 		{
-			CDL_ERROR(LogChannel::Asset, "Failed to load texture: {}", texture.error().Message);
+			CDL_ERROR(LogChannel::Asset, "Failed to import asset: {}", bigAssetIds.error().Message);
 			return;
 		}
+		m_BigTexHandle = AssetHandle<Texture>{ bigAssetIds->front() };
+
+		context.AssetManager.LoadAsync<Texture>(m_BoxTexHandle);
+		context.AssetManager.LoadAsync<Texture>(m_BigTexHandle);
+		
+		//auto texture = context.AssetManager.Load<Texture>(m_TextureHandle);
+		//if (!texture)
+		//{
+		//	CDL_ERROR(LogChannel::Asset, "Failed to load texture: {}", texture.error().Message);
+		//	return;
+		//}
 
 		//SharedPtr<MeshAsset> meshAsset = SharedPtr<MeshAsset>::Create("TestMesh", std::move(testMeshData));
 		//uint64_t meshId = context.AssetManager.LoadAsset(meshAsset);
@@ -113,6 +123,50 @@ namespace Candle {
 
 	void SandboxApp::OnUpdate(UpdateContext context)
 	{
+		static bool loadedBox = false;
+		if (!loadedBox)
+		{
+			auto textureStatus = context.AppContext.AssetManager.GetStatus(m_BoxTexHandle);
+			switch (textureStatus)
+			{
+			case AssetStatus::Loaded:
+				CDL_INFO(LogChannel::Asset, "Box texture asset {} is loaded", m_BoxTexHandle.ID);
+				loadedBox = true;
+				break;
+			case AssetStatus::Loading:
+				CDL_INFO(LogChannel::Asset, "Box texture asset {} is loading", m_BoxTexHandle.ID);
+				break;
+			case AssetStatus::Unloaded:
+				CDL_INFO(LogChannel::Asset, "Box texture asset {} is unloaded", m_BoxTexHandle.ID);
+				break;
+			case AssetStatus::Invalid:
+				CDL_ERROR(LogChannel::Asset, "Box texture asset {} is invalid", m_BoxTexHandle.ID);
+				break;
+			}
+		}
+
+		static bool loadedBig = false;
+		if (!loadedBig)
+		{
+			auto textureStatus = context.AppContext.AssetManager.GetStatus(m_BigTexHandle);
+			switch (textureStatus)
+			{
+			case AssetStatus::Loaded:
+				CDL_INFO(LogChannel::Asset, "Big texture asset {} is loaded", m_BigTexHandle.ID);
+				loadedBig = true;
+				break;
+			case AssetStatus::Loading:
+				CDL_INFO(LogChannel::Asset, "Big texture asset {} is loading", m_BigTexHandle.ID);
+				break;
+			case AssetStatus::Unloaded:
+				CDL_INFO(LogChannel::Asset, "Big texture asset {} is unloaded", m_BigTexHandle.ID);
+				break;
+			case AssetStatus::Invalid:
+				CDL_ERROR(LogChannel::Asset, "Big texture asset {} is invalid", m_BigTexHandle.ID);
+				break;
+			}
+		}
+		
 		//RequestQuit();	// TEMPORARY, just to test the app lifecycle
 
 		// Update textured cube transform to spin it
