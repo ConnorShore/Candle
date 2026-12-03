@@ -77,6 +77,14 @@ namespace Candle {
 		}
 		m_BigTexHandle = AssetHandle<Texture>{ bigAssetIds->front() };
 
+		auto massiveAssetIds = context.AssetManager.FindOrImport(GetSpecification().EngineAssetDir / "textures/MassiveTest.png", GetSpecification().EngineAssetDir / "assetCache");
+		if (!massiveAssetIds)
+		{
+			CDL_ERROR(LogChannel::Asset, "Failed to import asset: {}", massiveAssetIds.error().Message);
+			return;
+		}
+		m_MassiveTexHandle = AssetHandle<Texture>{ massiveAssetIds->front() };
+
 		context.AssetManager.LoadAsync<Texture>(m_BoxTexHandle);
 		context.AssetManager.LoadAsync<Texture>(m_BigTexHandle);
 		
@@ -123,6 +131,21 @@ namespace Candle {
 
 	void SandboxApp::OnUpdate(UpdateContext context)
 	{
+		constexpr uint64_t kMassiveLoadFrame = 300;
+		static uint64_t frameNumber = 0;
+		++frameNumber;
+
+		// Swap which one is commented between captures; Load doesn't know about a LoadAsync already in flight
+		if (frameNumber == kMassiveLoadFrame)
+		{
+			CDL_PROFILE_SCOPE("Sandbox Load Massive Texture");
+			context.AppContext.AssetManager.LoadAsync<Texture>(m_MassiveTexHandle);
+
+			//auto massiveTexture = context.AppContext.AssetManager.Load<Texture>(m_MassiveTexHandle);
+			//if (!massiveTexture)
+			//	CDL_ERROR(LogChannel::Asset, "Failed to load massive texture: {}", massiveTexture.error().Message);
+		}
+
 		static bool loadedBox = false;
 		if (!loadedBox)
 		{
@@ -166,7 +189,29 @@ namespace Candle {
 				break;
 			}
 		}
-		
+
+		static bool loadedMassive = false;
+		if (frameNumber >= kMassiveLoadFrame && !loadedMassive)
+		{
+			auto textureStatus = context.AppContext.AssetManager.GetStatus(m_MassiveTexHandle);
+			switch (textureStatus)
+			{
+			case AssetStatus::Loaded:
+				CDL_INFO(LogChannel::Asset, "Massive texture asset {} is loaded", m_MassiveTexHandle.ID);
+				loadedMassive = true;
+				break;
+			case AssetStatus::Loading:
+				CDL_INFO(LogChannel::Asset, "Massive texture asset {} is loading", m_MassiveTexHandle.ID);
+				break;
+			case AssetStatus::Unloaded:
+				CDL_INFO(LogChannel::Asset, "Massive texture asset {} is unloaded", m_MassiveTexHandle.ID);
+				break;
+			case AssetStatus::Invalid:
+				CDL_ERROR(LogChannel::Asset, "Massive texture asset {} is invalid", m_MassiveTexHandle.ID);
+				break;
+			}
+		}
+
 		//RequestQuit();	// TEMPORARY, just to test the app lifecycle
 
 		// Update textured cube transform to spin it

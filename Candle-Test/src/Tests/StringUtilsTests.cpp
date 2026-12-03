@@ -1,4 +1,4 @@
-// The string helpers behind console command names and asset UUIDs.
+// The string helpers behind console command names.
 
 #include "TestFramework.h"
 #include "TestHelpers.h"
@@ -21,14 +21,4 @@ CDL_TEST_CASE(StringUtils, ToLowerLowersLettersAndNothingElse, Unit)
 CDL_TEST_CASE(StringUtils, ToLowerLeavesNonAsciiBytesAlone, Unit)
 {
 	CDL_EXPECT_EQ(ToLower("\xC3\x89T\xC3\x89"), "\xC3\x89t\xC3\x89");
-}
-
-// AssetManager's UUIDs, so the hash has to come from the text and not from where it's stored
-CDL_TEST_CASE(StringUtils, HashDependsOnlyOnTheText, Unit)
-{
-	const std::string owned = "Textures/Brick";
-
-	CDL_EXPECT_EQ(HashStringToUUID(owned), HashStringToUUID("Textures/Brick"));
-	CDL_EXPECT_NE(HashStringToUUID(owned), HashStringToUUID("textures/brick"));
-	CDL_EXPECT_NE(HashStringToUUID(""), HashStringToUUID(" "));
 }

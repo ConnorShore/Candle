@@ -56,6 +56,9 @@ namespace Candle {
 
 	GPUTextureHandle TexturePool::CreateTexture(TextureCreateSpec spec)
 	{
+		CDL_PROFILE_SCOPE("TexturePool::CreateTexture");
+		CDL_PROFILE_SCOPE_TEXT(spec.DebugName.c_str());
+
 		CDL_CORE_ASSERT(Platform::IsMainThread(), "TexturePool textures are created on the main thread");
 		CDL_CORE_ASSERT(spec.Extent.x > 0 && spec.Extent.y > 0, "A texture must have an area > 0");
 		CDL_CORE_ASSERT(spec.Data.size_bytes() == static_cast<size_t>(spec.Extent.x) * spec.Extent.y * BytesPerTexel(spec.Format),

@@ -70,6 +70,9 @@ Testing/
 .cache/
 assetCache/
 
+# Local stress-test assets, over GitHub's 100 MB file limit
+Candle/res/textures/MassiveTest.png
+
 # Visual Studio project and solution files
 # (premake-generated; regenerate with scripts/Windows/GenerateProject.bat)
 *.vcxproj

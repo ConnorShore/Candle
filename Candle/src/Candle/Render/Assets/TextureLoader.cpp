@@ -54,6 +54,9 @@ namespace Candle {
 
 	std::expected<ScopedPtr<LoadedAsset>, AssetLoadError> TextureLoader::Load(AssetID id, std::span<const std::byte> cookedBytes)
 	{
+		CDL_PROFILE_SCOPE("TextureLoader::Load");
+		CDL_PROFILE_SCOPE_METADATA(cookedBytes.size());
+
 		ktxTexture* rawTexture = nullptr;
 
 		KTX_error_code result = ktxTexture_CreateFromMemory(
@@ -93,6 +96,8 @@ namespace Candle {
 
 	std::expected<ScopedPtr<Asset>, AssetLoadError> TextureLoader::Create(LoadedAsset* loaded, AssetProperties* properties, std::string_view debugName)
 	{
+		CDL_PROFILE_SCOPE("TextureLoader::Create");
+
 		TextureProperties* textureProperties = dynamic_cast<TextureProperties*>(properties);
 		if (!textureProperties)
 			return std::unexpected(AssetLoadError{ AssetLoadErrorCode::InvalidProperties, std::format("Failed to create texture '{}': invalid properties", loaded->ID) });

@@ -37,6 +37,8 @@ namespace Candle {
 
 	void GPUUploader::UploadBuffers(std::span<const BufferUpload> uploads, vk::PipelineStageFlags2 dstStages, vk::AccessFlags2 dstAccess)
 	{
+		CDL_PROFILE_SCOPE("GPUUploader::UploadBuffers");
+
 		CDL_CORE_ASSERT(Platform::IsMainThread(), "GPUUploader owns its command pool, so it is main thread only");
 
 		// One staging buffer holds everything
@@ -45,6 +47,7 @@ namespace Candle {
 			totalSize += upload.Data.size_bytes();
 		if (totalSize == 0)
 			return;
+		CDL_PROFILE_SCOPE_METADATA(totalSize);
 
 		GPUBuffer stagingBuffer = m_Allocator.CreateBuffer({
 			.Size = totalSize,
@@ -93,12 +96,15 @@ namespace Candle {
 
 	void GPUUploader::UploadImage(const ImageUploadSpec upload, vk::PipelineStageFlags2 dstStages, vk::AccessFlags2 dstAccess)
 	{
+		CDL_PROFILE_SCOPE("GPUUploader::UploadImage");
+
 		CDL_CORE_ASSERT(Platform::IsMainThread(), "GPUUploader owns its command pool, so it is main thread only");
 
 		// Create staging buffer
 		vk::DeviceSize totalSize = upload.Data.size_bytes();
 		if (totalSize == 0)
 			return;
+		CDL_PROFILE_SCOPE_METADATA(totalSize);
 
 		GPUBuffer stagingBuffer = m_Allocator.CreateBuffer({
 			.Size = totalSize,
@@ -108,8 +114,11 @@ namespace Candle {
 			});
 
 		// Upload image bytes (cpu) to a staging buffer
-		[[maybe_unused]] VkResult result = vmaCopyMemoryToAllocation(m_Allocator.GetAllocator(), upload.Data.data(), stagingBuffer.GetAllocation(), 0, upload.Data.size_bytes());
-		CDL_CORE_ASSERT(result == VK_SUCCESS, "Failed to write the staging buffer");
+		{
+			CDL_PROFILE_SCOPE("GPUUploader::WriteStagingBuffer");
+			[[maybe_unused]] VkResult result = vmaCopyMemoryToAllocation(m_Allocator.GetAllocator(), upload.Data.data(), stagingBuffer.GetAllocation(), 0, upload.Data.size_bytes());
+			CDL_CORE_ASSERT(result == VK_SUCCESS, "Failed to write the staging buffer");
+		}
 
 		// Wait for the previous upload to finish, then reset the command pool and begin a new command buffer
 		WaitForLastUpload();

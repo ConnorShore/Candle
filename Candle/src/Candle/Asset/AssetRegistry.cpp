@@ -78,6 +78,7 @@ namespace Candle {
 	{
 		// Importing over an existing asset file gives it a new ID, so the entry under the old one is stale
 		std::erase_if(m_Entries, [&](const auto& pair) { return pair.second.AssetPath == entry.AssetPath; });
+		m_HashToIDMap[CreateEntryHash(entry.SourcePath, entry.SubPath)] = entry.ID;
 		m_Entries[entry.ID] = std::move(entry);
 	}
 

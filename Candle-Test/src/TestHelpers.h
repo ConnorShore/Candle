@@ -6,6 +6,7 @@
 #include "TestFramework.h"
 
 #include <Candle.h>
+#include <Candle/Core/Job/JobSystem.h>
 #include <Candle/Core/LogSink.h>
 #include <Candle/Debug/DebugDraw.h>
 
@@ -276,6 +277,23 @@ namespace Candle::Test {
 	private:
 		inline static std::atomic<uint32_t> s_Next = 0;
 		std::filesystem::path m_Path;
+	};
+
+	// Stopped on scope exit, including when a CHECK throws, so declare it before anything that kicks jobs into it.
+	// Heap-allocated because the run-slot table is several hundred KB.
+	class StartedJobSystem
+	{
+	public:
+		StartedJobSystem() : m_System(ScopedPtr<JobSystem>::Create()) { m_System->Start(); }
+		~StartedJobSystem() { m_System->Stop(); }
+
+		StartedJobSystem(const StartedJobSystem&) = delete;
+		StartedJobSystem& operator=(const StartedJobSystem&) = delete;
+
+		JobSystem& Get() const { return *m_System; }
+
+	private:
+		ScopedPtr<JobSystem> m_System;
 	};
 
 }

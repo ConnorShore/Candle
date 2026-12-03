@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Candle/Core/Logger.h"
 #include "Candle/Core/Memory/SharedPtr.h"
 
 #include <string>

@@ -8,7 +8,10 @@ namespace Candle {
 	GPUBuffer::GPUBuffer(const GPUBufferSpec& spec, GPUAllocator& allocator)
 		: m_Allocator(allocator.GetAllocator()), m_Size(spec.Size)
 	{
-		vk::BufferCreateInfo bufferInfo{ 
+		CDL_PROFILE_SCOPE("GPUBuffer::Create");
+		CDL_PROFILE_SCOPE_METADATA(spec.Size);
+
+		vk::BufferCreateInfo bufferInfo{
 			.size = spec.Size, 
 			.usage = spec.Usage, 
 			.sharingMode = vk::SharingMode::eExclusive 

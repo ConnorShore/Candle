@@ -8,7 +8,6 @@
 
 #include <Candle/Asset/AssetManager.h>
 #include <Candle/Core/Job/JobSystem.h>
-#include <Candle/Render/Assets/MeshAsset.h>
 #include <Candle/Render/Assets/Texture.h>
 #include <Candle/Render/FramePacket.h>
 #include <Candle/Render/FramePump.h>
@@ -45,8 +44,7 @@ namespace {
 		bool m_Running{ true };
 	};
 
-	// Construction order is dependency order: the render thread is joined first, then the assets go, then the RenderManager
-	// waits for the GPU.
+	// Construction order is dependency order: the render thread is joined first, then the RenderManager waits for the GPU.
 	struct TestRenderManager
 	{
 		explicit TestRenderManager(const RenderSpecification& spec = StrictRenderSpec())
@@ -55,30 +53,19 @@ namespace {
 		WindowingBackend Backend;
 		Window AppWindow{ TestWindowSpec() };
 		JobSystem Jobs;	// Never started; RenderManager only reads its worker count
-		TempDirectory Files;
 		TempDirectory SavedDir;	// Outlives the RenderManager, whose pipeline store writes into it as it's destroyed
 		RenderManager Manager;
-		AssetManager Assets;	// After the RenderManager whose pools its handlers upload into
-		GPUTextureHandle DefaultTexture = RegisterHandlersAndLoadTexture();	// Before the render thread, as Application loads its assets
+		GPUTextureHandle DefaultTexture = CreateTexture("Texture", kWhite);	// Every packet's draw samples a material, so each test needs a texture before its first frame
 		GPUTextureHandle OutputTarget;	// Every packet's; a manager drawing the scene into an output target needs one
 		GuiDrawData Gui;				// Every packet's; empty unless a test draws a GUI
 		RenderThreadScope RenderThread{ Manager };
 
 		GPUMeshHandle CreateTriangle() { return Manager.GetGeometryPool().CreateMesh(kTriangleVertices, kTriangleIndices); }
 
-		// The application's path for textures: a file, decoded and uploaded by the handler RenderManager registers.
-		GPUTextureHandle LoadTexture(const std::string& name, const Texel& colour)
+		GPUTextureHandle CreateTexture(const std::string& name, const Texel& colour)
 		{
-			[[maybe_unused]] const uint64_t uuid = Assets.LoadAsset<Texture>(name, WritePPM(Files, name + ".ppm", { 1, 1 }, std::array<Texel, 1>{ colour }));
-			return Assets.GetAsset<Texture>(name)->GetGPUHandle();
-		}
-
-	private:
-		// Every packet's draw samples a material, so each test needs a texture before its first frame
-		GPUTextureHandle RegisterHandlersAndLoadTexture()
-		{
-			Manager.RegisterAssetHandlers(Assets);
-			return LoadTexture("Texture", kWhite);
+			return Manager.GetTexturePool().CreateTexture({ .Data = std::as_bytes(std::span(&colour, 1)), .Extent = { 1, 1 },
+				.Format = TextureFormat::Rgba8, .ColorSpace = TextureColorSpace::Srgb, .DebugName = name });
 		}
 	};
 
@@ -402,42 +389,30 @@ CDL_TEST_CASE(RenderManager, FrameArenaStatsComeBackAndOutlastSkippedFrames, Gpu
 	ExpectNoVulkanDebugMessages(logs);
 }
 
-// The application's path for meshes: RenderManager hands its mesh handler to the AssetManager, which uploads on load.
-CDL_TEST_CASE(RenderManager, RegisteredHandlersUploadMeshAssets, Gpu)
+// The application's path for textures: RenderManager registers its importer and loader with the AssetManager, which imports
+// the file and uploads it on load, publishing it in the bindless table so frames can draw with it at once.
+CDL_TEST_CASE(RenderManager, RegisteredLoadersUploadTextureAssets, Gpu)
 {
 	SkipUnlessRendererShadersCompiled();
 
 	LoggerFixture logs(LogLevel::Warn, kRenderChannelMask);
 	{
 		TestRenderManager test;
-		AssetManager assets;	// Destroyed before the RenderManager whose GeometryPool its handler uploads into
+		TempDirectory files;
+		StartedJobSystem jobs;	// Import waits on its jobs, and the fixture's JobSystem is never started
+		AssetManager assets({ .AssetDirectory = files.Path(), .JobSystem = jobs.Get() });	// Destroyed before the RenderManager whose TexturePool it created into
 		test.Manager.RegisterAssetHandlers(assets);
 
-		SharedPtr<MeshAsset> triangle = SharedPtr<MeshAsset>::Create("Triangle", MeshData{
-			.Vertices = { kTriangleVertices.begin(), kTriangleVertices.end() },
-			.Indices = { kTriangleIndices.begin(), kTriangleIndices.end() } });
-		assets.LoadAsset(triangle);
+		auto ids = assets.FindOrImport(WritePNG(files, "Green.png", { 1, 1 }, std::array<Texel, 1>{ kGreen }), files.Path());
+		CDL_CHECK_MSG(ids.has_value(), ids.error().Message);
+		auto texture = assets.Load(AssetHandle<Texture>{ ids->front() });
+		CDL_CHECK_MSG(texture.has_value(), texture.error().Message);
 
-		CDL_CHECK(triangle->GetGPUHandle().IsValid());
-		SubmitFrames(test, 3, triangle->GetGPUHandle(), WindowSurface(test.AppWindow));
-	}
-	ExpectNoVulkanDebugMessages(logs);
-}
+		const GPUTextureHandle handle = (*texture)->GetGPUHandle();
+		CDL_CHECK(handle.IsValid());
+		CDL_EXPECT_NE(handle.Index, test.DefaultTexture.Index);
 
-// The application's path for textures: RenderManager hands its texture handler to the AssetManager, which uploads the
-// file on load and publishes it in the bindless table, so frames can draw with it at once.
-CDL_TEST_CASE(RenderManager, RegisteredHandlersUploadTextureAssets, Gpu)
-{
-	SkipUnlessRendererShadersCompiled();
-
-	LoggerFixture logs(LogLevel::Warn, kRenderChannelMask);
-	{
-		TestRenderManager test;
-		const GPUTextureHandle texture = test.LoadTexture("Green", kGreen);
-		CDL_CHECK(texture.IsValid());
-		CDL_EXPECT_NE(texture.Index, test.DefaultTexture.Index);
-
-		SubmitFrames(test, 3, test.CreateTriangle(), WindowSurface(test.AppWindow), Pacing::Free, texture);
+		SubmitFrames(test, 3, test.CreateTriangle(), WindowSurface(test.AppWindow), Pacing::Free, handle);
 	}
 	ExpectNoVulkanDebugMessages(logs);
 }

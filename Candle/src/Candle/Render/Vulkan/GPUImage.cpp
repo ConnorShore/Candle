@@ -30,6 +30,8 @@ namespace Candle {
 
 	void GPUImage::Create(const GPUImageSpec& spec, GPUAllocator& allocator)
 	{
+		CDL_PROFILE_SCOPE("GPUImage::Create");
+
 		// From the argument, not the constructor: a default-constructed or moved-from image has none until Recreate gives it one
 		m_Allocator = allocator.GetAllocator();
 		m_Desc = { .Extent = spec.Extent, .Format = spec.Format, .Usage = spec.Usage, .MipLevels = 1 };

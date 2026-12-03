@@ -50,6 +50,8 @@ namespace Candle {
 		template<typename Container>
 		std::expected<Container, FileError> ReadWholeFile(const std::filesystem::path& path)
 		{
+			CDL_PROFILE_SCOPE("Platform::ReadWholeFile");
+
 			HANDLE hRawFile = ::CreateFileW(
 				path.c_str(),
 				GENERIC_READ,
@@ -73,6 +75,7 @@ namespace Candle {
 			// A runtime error, not an assert: the size comes from the disk, and the cast below would truncate it.
 			if (fileSize.QuadPart > MAXDWORD)
 				return std::unexpected(FileError{ FileErrorCode::TooLarge, 0 });
+			CDL_PROFILE_SCOPE_METADATA(static_cast<uint64_t>(fileSize.QuadPart));
 
 			// Pre-allocate buffer matching file size
 			Container buffer(static_cast<size_t>(fileSize.QuadPart), typename Container::value_type{});

@@ -88,6 +88,9 @@ namespace Candle {
 		// Threading: any thread, so a LoadAsync job can run it too; touches only what it's handed
 		std::expected<ScopedPtr<LoadedAsset>, AssetLoadError> ReadAndLoadAsset(AssetID id, IAssetLoader& loader, const std::filesystem::path& assetPath, const std::filesystem::path& cookedPath, AssetProperties& properties)
 		{
+			CDL_PROFILE_SCOPE("ReadAndLoadAsset");
+			CDL_PROFILE_SCOPE_METADATA(id);
+
 			// Only the properties are needed from the asset file
 			auto assetFile = AssetSerializer::Deserialize(assetPath, AssetFile{ .Properties{ &properties } });
 			if (!assetFile)
@@ -143,16 +146,22 @@ namespace Candle {
 
 	void AssetManager::Update()
 	{
+		CDL_PROFILE_SCOPE("AssetManager::Update");
+
 		// Flush the creation queue and add created assets to m_LoadedAssets
 		auto readyEntries = m_LoadTable.GetReadyToCreateEntries();
 		for (auto* entry : readyEntries)
 		{
+			CDL_PROFILE_SCOPE("AssetManager::CreateAsset");
+
 			// Create the asset from the loaded data
 			AssetRegistryEntry& assetEntry = entry->Main.AssetEntry;
+			CDL_PROFILE_SCOPE_TEXT(assetEntry.Name.c_str());
 			LoadedAsset* loadedAsset = entry->Worker.LoadedAsset.Get();
 			if (!loadedAsset)
 			{
 				CDL_CORE_ERROR(LogChannel::Asset, "Failed to load asset {}: {}", assetEntry.ID, entry->Worker.Error ? entry->Worker.Error->Message : "Unknown error");
+				m_LoadTable.FreeEntry(*entry);
 				continue;
 			}
 
@@ -160,6 +169,7 @@ namespace Candle {
 			if (!createdAsset)
 			{
 				CDL_CORE_ERROR(LogChannel::Asset, "Failed to create asset {}: {}", assetEntry.ID, createdAsset.error().Message);
+				m_LoadTable.FreeEntry(*entry);
 				continue;
 			}
 
@@ -167,7 +177,7 @@ namespace Candle {
 			m_LoadedAssets.emplace(assetEntry.ID, std::move(*createdAsset));
 
 			// Mark the entry as free
-			entry->State.store(LoadEntryState::Free, std::memory_order_release);
+			m_LoadTable.FreeEntry(*entry);
 		}
 
 		// Clear the ready to create entries vector for the next update
@@ -323,9 +333,12 @@ namespace Candle {
 
 	std::expected<Asset*, AssetLoadError> AssetManager::LoadAsset(AssetID id, AssetType type)
 	{
+		CDL_PROFILE_SCOPE("AssetManager::LoadAsset");
+
 		auto registryEntry = m_Registry->GetEntry(id);
 		if (!registryEntry)
 			return std::unexpected(AssetLoadError{ AssetLoadErrorCode::AssetNotFound, std::format("Asset with ID {} not found in registry", id) });
+		CDL_PROFILE_SCOPE_TEXT(registryEntry->Name.c_str());
 
 		if (registryEntry->Type != type)
 			return std::unexpected(AssetLoadError{ AssetLoadErrorCode::TypeMismatch, std::format("Asset with ID {} is a {}, not a {}", id, AssetTypeToTag(registryEntry->Type), AssetTypeToTag(type)) });
@@ -356,6 +369,9 @@ namespace Candle {
 
 	void AssetManager::LoadAssetAsync(AssetID id, AssetType type)
 	{
+		CDL_PROFILE_SCOPE("AssetManager::LoadAssetAsync");
+		CDL_PROFILE_SCOPE_METADATA(id);
+
 		// If the asset is already loaded, do nothing
 		if (auto it = m_LoadedAssets.find(id); it != m_LoadedAssets.end())
 		{

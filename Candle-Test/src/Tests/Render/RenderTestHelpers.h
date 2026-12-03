@@ -29,6 +29,7 @@
 
 #include <vk_mem_alloc.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -372,6 +373,75 @@ namespace Candle::Test {
 
 		const std::filesystem::path path = dir / name;
 		CDL_CHECK(Platform::WriteFile(path, file).has_value());
+		return path;
+	}
+
+	// RGBA8 in stored deflate blocks, so it needs no encoder either; for AssetManager, which only imports png and jpg
+	inline std::filesystem::path WritePNG(const TempDirectory& dir, std::string_view name, glm::uvec2 extent, std::span<const Texel> texels)
+	{
+		CDL_CHECK_EQ(texels.size(), static_cast<size_t>(extent.x) * extent.y);
+
+		auto appendBigEndian = [](std::vector<uint8_t>& out, uint32_t value) {
+			for (int shift = 24; shift >= 0; shift -= 8)
+				out.push_back(static_cast<uint8_t>(value >> shift));
+		};
+
+		std::vector<uint8_t> scanlines;
+		for (uint32_t y = 0; y < extent.y; ++y)
+		{
+			scanlines.push_back(0);	// No filter
+			for (uint32_t x = 0; x < extent.x; ++x)
+				scanlines.insert(scanlines.end(), texels[y * extent.x + x].begin(), texels[y * extent.x + x].end());
+		}
+
+		std::vector<uint8_t> zlib = { 0x78, 0x01 };
+		for (size_t offset = 0; offset < scanlines.size(); offset += 0xFFFF)
+		{
+			const uint16_t length = static_cast<uint16_t>(std::min<size_t>(0xFFFF, scanlines.size() - offset));
+			zlib.push_back(offset + length == scanlines.size() ? 1 : 0);
+			for (const uint16_t value : { length, static_cast<uint16_t>(~length) })
+			{
+				zlib.push_back(static_cast<uint8_t>(value & 0xFF));
+				zlib.push_back(static_cast<uint8_t>(value >> 8));
+			}
+			zlib.insert(zlib.end(), scanlines.begin() + offset, scanlines.begin() + offset + length);
+		}
+
+		uint32_t adlerA = 1, adlerB = 0;
+		for (const uint8_t byte : scanlines)
+		{
+			adlerA = (adlerA + byte) % 65521;
+			adlerB = (adlerB + adlerA) % 65521;
+		}
+		appendBigEndian(zlib, (adlerB << 16) | adlerA);
+
+		std::vector<uint8_t> file = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
+		auto appendChunk = [&](std::string_view type, std::span<const uint8_t> data) {
+			appendBigEndian(file, static_cast<uint32_t>(data.size()));
+			const size_t crcStart = file.size();
+			file.insert(file.end(), type.begin(), type.end());
+			file.insert(file.end(), data.begin(), data.end());
+
+			uint32_t crc = 0xFFFFFFFF;
+			for (size_t i = crcStart; i < file.size(); ++i)
+			{
+				crc ^= file[i];
+				for (int bit = 0; bit < 8; ++bit)
+					crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+			}
+			appendBigEndian(file, ~crc);
+		};
+
+		std::vector<uint8_t> header;
+		appendBigEndian(header, extent.x);
+		appendBigEndian(header, extent.y);
+		header.insert(header.end(), { 8, 6, 0, 0, 0 });	// 8-bit RGBA, not interlaced
+		appendChunk("IHDR", header);
+		appendChunk("IDAT", zlib);
+		appendChunk("IEND", {});
+
+		const std::filesystem::path path = dir / name;
+		CDL_CHECK(Platform::WriteFile(path, std::as_bytes(std::span(file))).has_value());
 		return path;
 	}
 

@@ -22,7 +22,7 @@ namespace Candle {
 		CameraPose m_CameraPose{ .Position = glm::vec3(2.0f, 2.0f, 2.0f) };	// OnInit aims it at the cubes
 		SimpleController m_CameraController{ .MoveSpeed = 2.0f, .LookSpeed = 0.5f };
 
-		AssetHandle<Texture> m_BoxTexHandle, m_BigTexHandle;
+		AssetHandle<Texture> m_BoxTexHandle, m_BigTexHandle, m_MassiveTexHandle;
 	};
 
 	ScopedPtr<Application> CreateApplication(int argc, char** argv)
