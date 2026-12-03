@@ -127,6 +127,11 @@ namespace Candle {
 
 	AssetManager::~AssetManager()
 	{
+		// Wait for all pending load jobs to finish before destroying the AssetManager
+		auto loadingEntries = m_LoadTable.GetLoadingEntries();
+		for (auto* entry : loadingEntries)
+			m_JobSystem.WaitForJob(entry->Main.Job);
+
 		// Unload all loaded assets
 		for (const auto& [id, asset] : m_LoadedAssets)
 		{
@@ -377,6 +382,7 @@ namespace Candle {
 		loadEntry->Main.AssetEntry = *assetEntry;
 		loadEntry->Main.Loader = FindLoader(type);
 		loadEntry->Main.CookedPath = assetEntry->AssetPath.parent_path() / ToCookedFileName(id);
+		loadEntry->State.store(LoadEntryState::Loading, std::memory_order_release);
 
 		JobSpec spec{
 			.EntryFunc = &LoadAssetJobFunc,

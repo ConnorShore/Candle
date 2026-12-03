@@ -86,6 +86,17 @@ namespace Candle {
 			return false;
 		}
 
+		inline std::span<LoadEntry*> GetLoadingEntries()
+		{
+			std::vector<LoadEntry*> loadingEntries;
+			for (auto& entry : m_LoadTable)
+			{
+				if (entry.State.load(std::memory_order_acquire) == LoadEntryState::Loading)
+					loadingEntries.push_back(&entry);
+			}
+			return std::span<LoadEntry*>(loadingEntries.data(), loadingEntries.size());
+		}
+
 		inline std::span<LoadEntry*> GetReadyToCreateEntries()
 		{
 			for (uint32_t i = 0; i < kMaxPendingLoads; ++i)
